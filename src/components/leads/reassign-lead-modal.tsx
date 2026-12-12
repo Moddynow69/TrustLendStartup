@@ -11,7 +11,7 @@ import { ApiClientError } from "@/lib/api-client";
 import type { Lead } from "@/types";
 
 /**
- * Admin-only: hand a lead to another DSA/PARTNER. Mirrors the server rules
+ * Admin-only: hand a lead to another partner. Mirrors the server rules
  * in `reassignLead` so the admin only sees people the server will accept.
  */
 export function ReassignLeadModal({
@@ -31,7 +31,7 @@ export function ReassignLeadModal({
   const [note, setNote] = useState("");
 
   const eligible = (data?.users ?? []).filter(
-    (u) => (u.role === "DSA" || u.role === "PARTNER") && u.isActive && u.id !== lead.assignedTo
+    (u) => u.role === "PARTNER" && u.isActive && u.id !== lead.assignedTo
   );
   // On the Personalized plan, the assignee's own rate is used at disbursal.
   const needsRate = lead.selectedPlan === "PERSONALIZED";
@@ -68,10 +68,10 @@ export function ReassignLeadModal({
           label="Assign to"
           value={assigneeId}
           onChange={(e) => setAssigneeId(e.target.value)}
-          placeholder={isLoading ? "Loading…" : options.length ? "Choose a DSA or partner" : "No one available"}
+          placeholder={isLoading ? "Loading…" : options.length ? "Choose a partner" : "No one available"}
           options={options.map((u) => ({
             value: u.id,
-            label: `${u.name} (${u.role === "DSA" ? "DSA" : "Partner"})`,
+            label: u.name,
           }))}
           hint={
             hiddenForRate > 0

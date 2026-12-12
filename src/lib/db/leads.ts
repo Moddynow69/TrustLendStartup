@@ -1,7 +1,9 @@
 import "server-only";
 import { adminDb, COLLECTIONS, FieldValue } from "@/lib/firebase/admin";
 import { Filter } from "firebase-admin/firestore";
-import { canViewAllLeads } from "@/lib/business/permissions";
+import { canUpdateCaseStatus, canViewAllLeads, type Actor } from "@/lib/business/permissions";
+import { normalizeRole } from "@/lib/business/roles";
+import { AuthError } from "@/lib/auth/session";
 import type { Lead, LeadLog, LeadStatus, LoanProduct, UserProfile, VerificationStatus, CaseType, PayoutPlan } from "@/types";
 import { NotFoundError, BadRequestError } from "@/lib/api-response";
 import { getInitialStatus, isTerminalStatus, isValidTransition, STATUS_LABELS } from "@/lib/business/status-flow";
@@ -14,6 +16,7 @@ function serializeLead(id: string, data: FirebaseFirestore.DocumentData): Lead {
     customerName: data.customerName,
     productType: data.productType,
     loan: data.loan ?? null,
+    kind: data.kind === "CONFIRMATION" ? "CONFIRMATION" : "LEAD",
     amount: data.amount,
     bank: data.bank,
     caseType: data.caseType,
@@ -48,6 +51,8 @@ export async function createLead(input: {
   batch.set(ref, {
     ...input,
     assignedTo: input.createdBy,
+    // Confirmation cases arrive in Phase 4; every lead created now is a normal lead.
+    kind: "LEAD",
     verificationStatus: null,
     status: "LEAD_SUBMITTED",
     rejectionReason: null,
@@ -73,7 +78,7 @@ export async function getLeadById(leadId: string): Promise<Lead> {
   return serializeLead(snap.id, snap.data()!);
 }
 
-/** Leads a DSA/PARTNER can see: ones they created or are assigned to. */
+/** Leads a partner can see: ones they created or are assigned to. */
 export function mineFilter(userId: string) {
   return Filter.or(Filter.where("createdBy", "==", userId), Filter.where("assignedTo", "==", userId));
 }
@@ -89,7 +94,7 @@ export interface LeadFilters {
 
 /**
  * Lists leads scoped by the requesting user's role:
- *  - DSA/PARTNER see leads they created or are assigned to (Section 5.4)
+ *  - partners see leads they created or are assigned to (Section 5.4)
  *  - OPERATIONS/ADMIN see all leads, filterable
  * `search` does a simple prefix match on customerName (Firestore has no
  * full-text search; for production-scale search, pair with Algolia/Typesense).
@@ -228,10 +233,11 @@ export async function setVerificationStatus(
 export async function transitionLeadStatus(
   leadId: string,
   nextStatus: LeadStatus,
-  updatedBy: string,
+  user: Actor,
   options: { rejectionReason?: string; note?: string; commissionRate?: number } = {}
 ): Promise<Lead> {
   const { rejectionReason, note, commissionRate } = options;
+  const updatedBy = user.id;
   const ref = adminDb.collection(COLLECTIONS.leads).doc(leadId);
 
   await adminDb.runTransaction(async (tx) => {
@@ -240,6 +246,9 @@ export async function transitionLeadStatus(
     if (!snap.exists) throw new NotFoundError("Lead not found");
     const lead = serializeLead(snap.id, snap.data()!);
 
+    if (!canUpdateCaseStatus(user, lead)) {
+      throw new AuthError("You can't move this lead's stages", 403);
+    }
     if (lead.verificationStatus !== "GREEN") {
       throw new BadRequestError(
         "Lead must be verification-GREEN before it can move through case-type stages"
@@ -293,11 +302,11 @@ export async function transitionLeadStatus(
 }
 
 /**
- * Reassigns a lead to another DSA/PARTNER (Admin only). The new assignee
+ * Reassigns a lead to another partner (Admin only). The new assignee
  * sees the lead alongside its creator, and is paid if it's disbursed while
  * assigned to them. Checked and written in one transaction:
  *  - the lead must still be open (not DISBURSED/REJECTED)
- *  - the assignee must be an active DSA or PARTNER
+ *  - the assignee must be an active partner
  *  - on the PERSONALIZED plan, the assignee needs a personalized rate,
  *    or disbursal would fail later
  */
@@ -327,8 +336,8 @@ export async function reassignLead(
     const [toSnap, fromSnap] = await tx.getAll(users.doc(assigneeId), users.doc(lead.assignedTo));
     if (!toSnap.exists) throw new NotFoundError("User not found");
     const to = toSnap.data()!;
-    if (to.role !== "DSA" && to.role !== "PARTNER") {
-      throw new BadRequestError("Leads can only be assigned to DSA or Partner accounts.");
+    if (normalizeRole(to.role) !== "PARTNER") {
+      throw new BadRequestError("Leads can only be assigned to Partner accounts.");
     }
     if (!to.isActive) {
       throw new BadRequestError(`${to.name}'s account is disabled.`);

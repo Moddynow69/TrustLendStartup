@@ -46,7 +46,7 @@ export default function LeadDetailPage() {
   // Closed (DISBURSED/REJECTED) leads have no verification changes left.
   const canVerify =
     user && canSetVerificationStatus(user.role) && allowedVerificationColors(lead.status).length > 0;
-  const canProgress = user && canUpdateCaseStatus(user.role) && lead.verificationStatus === "GREEN";
+  const canProgress = user && canUpdateCaseStatus(user, lead) && lead.verificationStatus === "GREEN";
 
   return (
     <div>

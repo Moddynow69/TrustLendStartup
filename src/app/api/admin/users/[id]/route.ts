@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth/session";
+import { normalizeRole } from "@/lib/business/roles";
 import { adminAuth, adminDb, COLLECTIONS } from "@/lib/firebase/admin";
 import { updateUserSchema } from "@/lib/validations/users";
 import { handleApiError, NotFoundError, BadRequestError } from "@/lib/api-response";
@@ -79,7 +80,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         name: data.name,
         email: data.email,
         username: data.username ?? null,
-        role: data.role,
+        role: normalizeRole(data.role),
         isActive: data.isActive,
         personalizedPayoutRate: typeof data.personalizedPayoutRate === "number" ? data.personalizedPayoutRate : null,
       },

@@ -11,7 +11,7 @@ export const createUserSchema = z
       .regex(/^[a-z0-9._-]+$/i, "Username may only contain letters, numbers, . _ -")
       .optional(),
     password: passwordSchema,
-    role: z.enum(["DSA", "PARTNER", "OPERATIONS", "ADMIN"]),
+    role: z.enum(["PARTNER", "OPERATIONS", "ADMIN"]),
   })
   .refine((data) => data.email || data.username, {
     message: "Either email or username is required",
@@ -20,7 +20,7 @@ export const createUserSchema = z
 
 export const updateUserSchema = z.object({
   name: z.string().min(2).optional(),
-  role: z.enum(["DSA", "PARTNER", "OPERATIONS", "ADMIN"]).optional(),
+  role: z.enum(["PARTNER", "OPERATIONS", "ADMIN"]).optional(),
   isActive: z.boolean().optional(),
   newPassword: passwordSchema.optional(),
   /** Percentage (0-100, exclusive), or null to clear/hide the personalized

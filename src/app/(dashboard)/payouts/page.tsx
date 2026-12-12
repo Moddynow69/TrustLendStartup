@@ -33,7 +33,7 @@ export default function PayoutsPage() {
       header: "Commission",
       accessor: (p) => (p.commissionAmount != null ? `₹${p.commissionAmount.toLocaleString("en-IN")}` : "—"),
     },
-    { header: "DSA/Partner share", accessor: (p) => `${(p.payoutRate * 100).toFixed(2)}%` },
+    { header: "Partner share", accessor: (p) => `${(p.payoutRate * 100).toFixed(2)}%` },
     { header: "Payout", accessor: (p) => `₹${p.payoutAmount.toLocaleString("en-IN")}` },
     { header: "Status", accessor: (p) => <PayoutStatusBadge status={p.status} /> },
     { header: "Created", accessor: (p) => format(new Date(p.createdAt), "d MMM yyyy") },

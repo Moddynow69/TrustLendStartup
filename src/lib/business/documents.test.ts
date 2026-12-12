@@ -46,15 +46,15 @@ const fileBy = (uploadedBy: string) => ({
 
 describe("who can upload and comment", () => {
   it("lets the creator, the assignee and reviewers upload on open leads", () => {
-    expect(canUploadDocuments(user("DSA", "dsa-1"), lead())).toBe(true);
+    expect(canUploadDocuments(user("PARTNER", "dsa-1"), lead())).toBe(true);
     expect(canUploadDocuments(user("PARTNER", "p-9"), lead("CREDIT", "GREEN", "dsa-1", "p-9"))).toBe(true);
     expect(canUploadDocuments(user("OPERATIONS"), lead())).toBe(true);
     expect(canUploadDocuments(user("ADMIN"), lead())).toBe(true);
   });
 
   it("blocks DSAs who are neither creator nor assignee", () => {
-    expect(canUploadDocuments(user("DSA", "dsa-2"), lead())).toBe(false);
-    expect(canCommentOnDocuments(user("DSA", "dsa-2"), lead())).toBe(false);
+    expect(canUploadDocuments(user("PARTNER", "dsa-2"), lead())).toBe(false);
+    expect(canCommentOnDocuments(user("PARTNER", "dsa-2"), lead())).toBe(false);
   });
 
   it("makes disbursed and rejected leads read-only for everyone", () => {
@@ -67,12 +67,12 @@ describe("who can upload and comment", () => {
 
 describe("who can delete a document", () => {
   it("lets a DSA delete their own upload until the lead is Green", () => {
-    expect(canDeleteDocument(user("DSA", "dsa-1"), lead("LEAD_SUBMITTED", "YELLOW"), fileBy("dsa-1"))).toBe(true);
-    expect(canDeleteDocument(user("DSA", "dsa-1"), lead("CREDIT", "GREEN"), fileBy("dsa-1"))).toBe(false);
+    expect(canDeleteDocument(user("PARTNER", "dsa-1"), lead("LEAD_SUBMITTED", "YELLOW"), fileBy("dsa-1"))).toBe(true);
+    expect(canDeleteDocument(user("PARTNER", "dsa-1"), lead("CREDIT", "GREEN"), fileBy("dsa-1"))).toBe(false);
   });
 
   it("doesn't let a DSA delete someone else's upload", () => {
-    expect(canDeleteDocument(user("DSA", "dsa-1"), lead(), fileBy("ops-1"))).toBe(false);
+    expect(canDeleteDocument(user("PARTNER", "dsa-1"), lead(), fileBy("ops-1"))).toBe(false);
   });
 
   it("never lets Operations delete, and lets Admins delete on open leads only", () => {
@@ -87,7 +87,7 @@ describe("who can delete a document", () => {
 
   it("allows permanent deletion only for Admins", () => {
     expect(canPurgeDocument(user("ADMIN"))).toBe(true);
-    for (const r of ["DSA", "PARTNER", "OPERATIONS"] as Role[]) expect(canPurgeDocument(user(r))).toBe(false);
+    for (const r of ["PARTNER", "PARTNER", "OPERATIONS"] as Role[]) expect(canPurgeDocument(user(r))).toBe(false);
   });
 });
 
@@ -95,13 +95,13 @@ describe("new-copy requests and comments", () => {
   it("lets only reviewers ask for a new copy, on open leads", () => {
     expect(canRequestNewCopy(user("OPERATIONS"), lead())).toBe(true);
     expect(canRequestNewCopy(user("ADMIN"), lead())).toBe(true);
-    expect(canRequestNewCopy(user("DSA", "dsa-1"), lead())).toBe(false);
+    expect(canRequestNewCopy(user("PARTNER", "dsa-1"), lead())).toBe(false);
     expect(canRequestNewCopy(user("OPERATIONS"), lead("REJECTED", "GREEN"))).toBe(false);
   });
 
   it("lets authors delete their own comments and Admins any, never system notes", () => {
     const own = { authorId: "dsa-1", system: false };
-    expect(canDeleteComment(user("DSA", "dsa-1"), own)).toBe(true);
+    expect(canDeleteComment(user("PARTNER", "dsa-1"), own)).toBe(true);
     expect(canDeleteComment(user("OPERATIONS"), own)).toBe(false);
     expect(canDeleteComment(user("ADMIN"), own)).toBe(true);
     expect(canDeleteComment(user("ADMIN"), { authorId: "system", system: true })).toBe(false);

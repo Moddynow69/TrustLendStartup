@@ -23,7 +23,7 @@ function buildQuery(filters: LeadFiltersInput): string {
   return qs ? `?${qs}` : "";
 }
 
-/** The server scopes results by role: DSA/PARTNER get their own leads,
+/** The server scopes results by role: partners get their own leads,
  * OPERATIONS/ADMIN get all leads. */
 export function useLeads(filters: LeadFiltersInput = {}) {
   return useQuery({
@@ -107,7 +107,7 @@ export function useUpdateLeadStatus(leadId: string) {
   });
 }
 
-/** Admin-only: hand a lead to another DSA/PARTNER. */
+/** Admin-only: hand a lead to another partner. */
 export function useReassignLead(leadId: string) {
   const qc = useQueryClient();
   return useMutation({

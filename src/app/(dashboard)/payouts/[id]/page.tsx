@@ -119,7 +119,7 @@ export default function PayoutDetailPage() {
                   : "—"
               }
             />
-            <Row label="DSA/Partner share" value={`${(payout.payoutRate * 100).toFixed(2)}%`} />
+            <Row label="Partner share" value={`${(payout.payoutRate * 100).toFixed(2)}%`} />
             <Row label="Payout amount" value={`₹${payout.payoutAmount.toLocaleString("en-IN")}`} />
             <Row label="Status" value={<PayoutStatusBadge status={payout.status} />} />
             <Row label="Created" value={format(new Date(payout.createdAt), "d MMM yyyy")} />

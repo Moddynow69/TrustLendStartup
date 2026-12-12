@@ -1,7 +1,7 @@
 import "server-only";
 import { adminDb, COLLECTIONS } from "@/lib/firebase/admin";
 import type { DashboardStats, UserProfile } from "@/types";
-import { canViewAllLeads, canViewAllPayouts } from "@/lib/business/permissions";
+import { canAccessPayouts, canViewAllLeads, canViewAllPayouts } from "@/lib/business/permissions";
 import { mineFilter } from "@/lib/db/leads";
 
 /**
@@ -29,10 +29,23 @@ export async function getDashboardStats(user: UserProfile): Promise<DashboardSta
     count(leads().where("verificationStatus", "==", "GREEN")),
     count(leads().where("status", "==", "DISBURSED")),
     count(leads().where("status", "==", "REJECTED")),
-    count(payouts().where("status", "==", "PENDING")),
+    canAccessPayouts(user.role) ? count(payouts().where("status", "==", "PENDING")) : Promise.resolve(null),
     // Maintained by the documents module as requests open and close.
     count(leads().where("openDocumentRequests", ">", 0)),
   ]);
+  // Operations' first job is verification, so they see that count instead of payouts.
+  const awaitingVerification =
+    user.role === "OPERATIONS" ? await count(leads().where("verificationStatus", "==", null)) : null;
 
-  return { totalLeads, red, yellow, green, disbursed, rejected, pendingPayouts, leadsNeedingNewCopy };
+  return {
+    totalLeads,
+    red,
+    yellow,
+    green,
+    disbursed,
+    rejected,
+    pendingPayouts,
+    awaitingVerification,
+    leadsNeedingNewCopy,
+  };
 }

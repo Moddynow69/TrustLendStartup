@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth/session";
+import { normalizeRole } from "@/lib/business/roles";
 import { adminAuth, adminDb, COLLECTIONS, FieldValue } from "@/lib/firebase/admin";
 import { createUserSchema } from "@/lib/validations/users";
 import { usernameToSyntheticEmail } from "@/lib/auth/identifier";
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
         name: data.name,
         email: data.email,
         username: data.username ?? null,
-        role: data.role,
+        role: normalizeRole(data.role),
         isActive: data.isActive,
         createdAt: data.createdAt?.toDate?.().toISOString?.() ?? data.createdAt,
         personalizedPayoutRate: typeof data.personalizedPayoutRate === "number" ? data.personalizedPayoutRate : null,

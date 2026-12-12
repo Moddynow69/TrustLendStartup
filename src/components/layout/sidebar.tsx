@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import type { Role } from "@/types";
+import { ROLE_LABELS } from "@/lib/business/roles";
 
 interface NavItem {
   href: string;
@@ -22,9 +23,10 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["DSA", "PARTNER", "OPERATIONS", "ADMIN"] },
-  { href: "/leads", label: "Leads", icon: FileText, roles: ["DSA", "PARTNER", "OPERATIONS", "ADMIN"] },
-  { href: "/payouts", label: "Payouts", icon: Wallet, roles: ["DSA", "PARTNER", "OPERATIONS", "ADMIN"] },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["PARTNER", "OPERATIONS", "ADMIN"] },
+  { href: "/leads", label: "Leads", icon: FileText, roles: ["PARTNER", "OPERATIONS", "ADMIN"] },
+  // Operations manage leads only, so no Payouts link for them.
+  { href: "/payouts", label: "Payouts", icon: Wallet, roles: ["PARTNER", "ADMIN"] },
   { href: "/admin", label: "Admin Panel", icon: ShieldCheck, roles: ["ADMIN"] },
   { href: "/admin/users", label: "User Management", icon: Users, roles: ["ADMIN"] },
 ];
@@ -72,7 +74,7 @@ export function Sidebar() {
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-ink-900">{user.name}</p>
-            <p className="truncate text-xs text-ink-400">{user.role}</p>
+            <p className="truncate text-xs text-ink-400">{ROLE_LABELS[user.role] ?? user.role}</p>
           </div>
         </div>
         <button

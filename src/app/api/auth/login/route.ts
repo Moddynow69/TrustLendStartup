@@ -4,6 +4,7 @@ import { loginIdentifierSchema } from "@/lib/validations/auth";
 import { resolveLoginEmail } from "@/lib/auth/identifier";
 import { checkRateLimit, getClientKey, resetRateLimit } from "@/lib/auth/rate-limit";
 import { createSessionCookie, sessionCookieOptions } from "@/lib/auth/session";
+import { normalizeRole } from "@/lib/business/roles";
 import { handleApiError, BadRequestError } from "@/lib/api-response";
 import { adminDb, COLLECTIONS } from "@/lib/firebase/admin";
 
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
           name: profile.name,
           email: profile.email,
           username: profile.username ?? null,
-          role: profile.role,
+          role: normalizeRole(profile.role),
           personalizedPayoutRate:profile.personalizedPayoutRate??null,
 
         },
