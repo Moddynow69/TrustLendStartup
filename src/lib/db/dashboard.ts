@@ -8,7 +8,7 @@ import { mineFilter } from "@/lib/db/leads";
  * Exact dashboard counts via Firestore count() aggregations, which are
  * computed server-side from the indexes (billed at about one read per
  * 1,000 matching entries) instead of loading documents. Scoped like the
- * list endpoints: DSA/PARTNER count leads they created or are assigned to,
+ * list endpoints: partners count leads they created or are assigned to,
  * and payouts paid to them.
  */
 export async function getDashboardStats(user: UserProfile): Promise<DashboardStats> {
@@ -22,14 +22,14 @@ export async function getDashboardStats(user: UserProfile): Promise<DashboardSta
   };
   const count = async (q: FirebaseFirestore.Query) => (await q.count().get()).data().count;
 
-  const [totalLeads, red, yellow, green, disbursed, rejected, pendingPayouts, leadsNeedingNewCopy] = await Promise.all([
+  const [totalLeads, red, yellow, green, disbursed, rejected, awaitingPayment, leadsNeedingNewCopy] = await Promise.all([
     count(leads()),
     count(leads().where("verificationStatus", "==", "RED")),
     count(leads().where("verificationStatus", "==", "YELLOW")),
     count(leads().where("verificationStatus", "==", "GREEN")),
     count(leads().where("status", "==", "DISBURSED")),
     count(leads().where("status", "==", "REJECTED")),
-    canAccessPayouts(user.role) ? count(payouts().where("status", "==", "PENDING")) : Promise.resolve(null),
+    canAccessPayouts(user.role) ? count(payouts().where("status", "==", "APPROVED")) : Promise.resolve(null),
     // Maintained by the documents module as requests open and close.
     count(leads().where("openDocumentRequests", ">", 0)),
   ]);
@@ -44,7 +44,7 @@ export async function getDashboardStats(user: UserProfile): Promise<DashboardSta
     green,
     disbursed,
     rejected,
-    pendingPayouts,
+    awaitingPayment,
     awaitingVerification,
     leadsNeedingNewCopy,
   };

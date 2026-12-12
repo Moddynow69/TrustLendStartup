@@ -62,7 +62,13 @@ const visits = (residential: boolean, office: boolean): FiVisits => ({
   RESIDENTIAL: residential ? "2026-12-01T10:00:00.000Z" : null,
   OFFICE: office ? "2026-12-02T10:00:00.000Z" : null,
 });
-const lead = (status: LeadStatus, fi = visits(false, false), sanctionedAmount: number | null = null) => ({
+const lead = (
+  status: LeadStatus,
+  fi = visits(false, false),
+  sanctionedAmount: number | null = null,
+  caseType: "SECURED" | "UNSECURED" = "SECURED"
+) => ({
+  caseType,
   status,
   fiVisits: fi,
   sanctionedAmount,
@@ -85,6 +91,8 @@ describe("what a move needs", () => {
     expect(missingForTransition(lead("FINAL_SANCTION"), "DISBURSED", { commissionRate: 0.01 })).toMatch(/sanctioned amount/);
     expect(missingForTransition(lead("FINAL_SANCTION", undefined, 5e6), "DISBURSED", {})).toMatch(/commission/);
     expect(missingForTransition(lead("FINAL_SANCTION", undefined, 5e6), "DISBURSED", { commissionRate: 0.01 })).toBeNull();
+    // Unsecured leads pay a flat rate, so no commission is needed.
+    expect(missingForTransition(lead("FINAL_SANCTION", undefined, 5e6, "UNSECURED"), "DISBURSED", {})).toBeNull();
     // Leads that reached Final Sanction before the amount existed enter it at disbursal.
     expect(
       missingForTransition(lead("SANCTION" as LeadStatus), "DISBURSED", { sanctionedAmount: 5e6, commissionRate: 0.01 })

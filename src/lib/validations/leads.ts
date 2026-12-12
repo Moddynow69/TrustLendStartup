@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isRegisteredLender } from "@/lib/lenders";
-import { validateLoanProduct } from "@/lib/business/loan-products";
+import { caseTypeFor, validateLoanProduct } from "@/lib/business/loan-products";
 
 /** A loan product from the catalog (lib/business/loan-products.ts). */
 export const loanProductSchema = z.object({
@@ -32,11 +32,16 @@ export const createLeadSchema = z
     .refine(isRegisteredLender, "Select a bank, NBFC or ARC from the list"),
   /** Only used for "Other" loans; HL/LAP/PL/BL set the case type themselves. */
   caseType: z.enum(["SECURED", "UNSECURED"]).optional(),
-  selectedPlan: z.enum(["50-50", "70-30", "90-10", "PERSONALIZED"], {
-    required_error: "Select a payout rate plan",
-  }),
+  /** Secured leads only (90-10 is retired); unsecured leads pay a flat rate. */
+  selectedPlan: z.enum(["50-50", "70-30", "PERSONALIZED"]).optional(),
   })
-  .superRefine(refineLoan);
+  .superRefine((data, ctx) => {
+    refineLoan(data, ctx);
+    if (validateLoanProduct(data.loan, data.caseType ?? null)) return;
+    if (caseTypeFor(data.loan, data.caseType) === "SECURED" && !data.selectedPlan) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Select a payout plan", path: ["selectedPlan"] });
+    }
+  });
 
 /** Admin correction of lead data; the loan's case type rule is checked in the route. */
 export const adminLeadUpdateSchema = z
@@ -48,6 +53,8 @@ export const adminLeadUpdateSchema = z
       .optional(),
     loan: loanProductSchema.optional(),
     caseType: z.enum(["SECURED", "UNSECURED"]).optional(),
+    /** Needed when a loan change makes a plan-less (unsecured) lead secured. */
+    selectedPlan: z.enum(["50-50", "70-30", "PERSONALIZED"]).optional(),
     note: z.string().optional(),
   })
   .superRefine((data, ctx) => {
@@ -59,7 +66,7 @@ export const verificationStatusSchema = z.object({
   note: z.string().optional(),
 });
 
-/** Lender commission as a percent of the loan amount (e.g. 1.5 for 1.5%). */
+/** Lender commission as a percent of the sanctioned amount (e.g. 1.5 for 1.5%). */
 export const commissionPercentSchema = z
   .number()
   .gt(0, "Commission rate must be greater than 0%")

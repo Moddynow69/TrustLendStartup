@@ -3,42 +3,56 @@ import Link from "next/link";
 import { ALL_PAYOUT_PLANS, PAYOUT_PLANS, PERSONALIZED_PLAN } from "@/lib/business/payout-plans";
 import type { PayoutPlan } from "@/types";
 
+/*
+ * Plan terms (requirements: "Updated Terms", linked doc):
+ *   50-50        Full work handled by the LB team.
+ *   70-30        Customer handled by the lead generator; bank handled by the LB team.
+ *   Personalized Fully managed by the customer or the lead generator.
+ * Plans apply to secured loans. Unsecured loans pay a flat 0.25% of the
+ * sanctioned amount.
+ */
+const COMMON = [
+  "Payout plans apply to secured loans. The partner's payout is their share of the commission the lender pays on the sanctioned amount, and is paid to the partner the lead is assigned to when it is disbursed.",
+  "Unsecured loans don't use a plan: they pay a flat 0.25% of the sanctioned amount.",
+  "Once a lead is submitted with a plan, the plan cannot be changed for that lead.",
+];
+
 const CONTENT: Record<PayoutPlan, { title: string; rateLabel: string; body: string[] }> = {
   "50-50": {
-    title: "50-50 payout plan — Terms & Conditions",
-    rateLabel: "Admin share: 50% · DSA/Partner share: 50%",
+    title: "50-50 payout plan: Terms & Conditions",
+    rateLabel: "Partner share: 50% · LB share: 50%",
     body: [
-      "Under the 50-50 plan, processing responsibilities for a lead are split evenly between the admin team and the DSA/Partner who submitted it.",
-      "The admin's payout share (50%) reflects the effort the admin team puts into verification, coordination with the lender, and disbursal follow-up on this lead.",
-      "Once a lead is submitted with this plan, the plan cannot be changed for that lead.",
+      "Under the 50-50 plan, the full work on the case is handled by the LB team: customer documentation, coordination with the lender and follow-up through to disbursal.",
+      "The partner who brought the lead receives 50% of the lender's commission.",
+      ...COMMON,
     ],
   },
   "70-30": {
-    title: "70-30 payout plan — Terms & Conditions",
-    rateLabel: "Admin share: 70% · DSA/Partner share: 30%",
+    title: "70-30 payout plan: Terms & Conditions",
+    rateLabel: "Partner share: 70% · LB share: 30%",
     body: [
-      "Under the 70-30 plan, the admin team takes on the majority of the processing work for this lead — including most lender coordination and documentation follow-up — in exchange for a larger share of the payout.",
-      "This plan suits DSAs/Partners who want more hands-on admin support in getting a case through to disbursal.",
-      "Once a lead is submitted with this plan, the plan cannot be changed for that lead.",
+      "Under the 70-30 plan, the customer is handled by the lead generator (the partner) and the bank is handled by the LB team.",
+      "Because the partner takes on the customer side, they receive 70% of the lender's commission.",
+      ...COMMON,
     ],
   },
   "90-10": {
-    title: "90-10 payout plan — Terms & Conditions",
-    rateLabel: "Admin share: 90% · DSA/Partner share: 10%",
+    title: "90-10 payout plan (retired): Terms & Conditions",
+    rateLabel: "Partner share: 10% · LB share: 90%",
     body: [
-      "Under the 90-10 plan, the admin team handles nearly all processing work for this lead, end to end, leaving the DSA/Partner primarily responsible for the initial customer introduction.",
-      "This is the highest admin-effort plan and carries the largest admin payout share accordingly.",
-      "Once a lead is submitted with this plan, the plan cannot be changed for that lead.",
+      "The 90-10 plan is no longer offered for new leads. Leads that were submitted on it keep it.",
+      "Under this plan, the LB team handled nearly all the processing work, and the partner received 10% of the lender's commission.",
+      ...COMMON.slice(0, 1),
     ],
   },
   PERSONALIZED: {
-    title: "Personalized payout plan — Terms & Conditions",
-    rateLabel: "Rate set individually by your admin",
+    title: "Personalized payout plan: Terms & Conditions",
+    rateLabel: "Partner share set individually by an admin",
     body: [
-      "The Personalized plan applies a payout rate that an admin has configured specifically for your account, reflecting an arrangement agreed outside the standard 50-50 / 70-30 / 90-10 tiers.",
-      "This option is only available if an admin has set a rate for you. If you don't see it, no personalized rate has been configured yet — contact an admin.",
-      "An admin may update your personalized rate at any time in User Management; the rate applied to a given lead is the one in effect at the time that lead is disbursed.",
-      "Once a lead is submitted with this plan, the plan cannot be changed for that lead.",
+      "Under the Personalized plan, the case is fully managed by the customer or the lead generator (the partner), including working it with the bank.",
+      "The partner's share is a rate an admin has set specifically for their account. The option only appears if an admin has set one; if you don't see it, contact an admin.",
+      "An admin may update the rate at any time; the rate applied to a lead is the one in effect for the partner it's assigned to when it is disbursed.",
+      ...COMMON,
     ],
   },
 };

@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import type { Payout, PayoutLog, PaginatedResult } from "@/types";
+import type { Payout, PayoutLog, PayoutStatus, PayoutSummary, PaginatedResult } from "@/types";
 import { DASHBOARD_STATS_KEY } from "@/hooks/use-dashboard";
 
 export function usePayouts(filters: { status?: string; cursor?: string; limit?: number } = {}) {
@@ -15,6 +15,14 @@ export function usePayouts(filters: { status?: string; cursor?: string; limit?: 
     // Keep the current rows on screen while a new search/filter/page loads.
     placeholderData: keepPreviousData,
     queryFn: () => api.get<PaginatedResult<Payout>>(`/api/payouts${qs ? `?${qs}` : ""}`),
+  });
+}
+
+/** Role-scoped totals. Keyed under "payouts" so every payout change refreshes it. */
+export function usePayoutSummary() {
+  return useQuery({
+    queryKey: ["payouts", "summary"],
+    queryFn: () => api.get<{ summary: PayoutSummary }>("/api/payouts/summary"),
   });
 }
 
@@ -37,7 +45,7 @@ export function usePayoutTimeline(id: string | undefined) {
 export function useUpdatePayoutStatus(payoutId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (status: "PENDING" | "APPROVED" | "PAID" | "HOLD") =>
+    mutationFn: (status: PayoutStatus) =>
       api.patch<{ payout: Payout }>(`/api/payouts/${payoutId}/status`, { status }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["payout", payoutId] });

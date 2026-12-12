@@ -6,7 +6,7 @@ import { handleApiError } from "@/lib/api-response";
 import { z } from "zod";
 
 const querySchema = z.object({
-  status: z.enum(["PENDING", "APPROVED", "PAID", "HOLD"]).optional(),
+  status: z.enum(["APPROVED", "PAID", "HOLD"]).optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().min(1).max(100).default(20),
 });
