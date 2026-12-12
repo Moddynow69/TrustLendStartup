@@ -7,6 +7,7 @@ import { computePayout, resolveAdminShare, type PayoutCalculation } from "@/lib/
 import { AggregateField } from "firebase-admin/firestore";
 import {
   INITIAL_PAYOUT_STATUS,
+  PARTNER_DISBURSAL_HOLD_NOTE,
   isValidPayoutTransition,
   normalizePayoutStatus,
   PAYOUT_STATUS_LABELS,
@@ -101,6 +102,8 @@ export async function createPayoutInTransaction(
     /** The sanctioned amount. */
     amount: number;
     calc: PayoutCalculation;
+    /** Defaults to Approved; see initialPayoutStatus. */
+    initialStatus?: PayoutStatus;
   }
 ): Promise<FirebaseFirestore.DocumentReference> {
   const existing = await tx.get(
@@ -114,16 +117,21 @@ export async function createPayoutInTransaction(
 
   const ref = adminDb.collection(COLLECTIONS.payouts).doc();
   const now = FieldValue.serverTimestamp();
+  const status = input.initialStatus ?? INITIAL_PAYOUT_STATUS;
   tx.set(ref, {
     leadId: input.leadId,
     createdBy: input.createdBy,
     // Partner payout lists and access checks filter on this directly.
     payeeId: input.payeeId,
     ...fields,
-    status: INITIAL_PAYOUT_STATUS,
+    status,
     createdAt: now,
   });
-  tx.set(ref.collection("logs").doc(), { status: INITIAL_PAYOUT_STATUS, timestamp: now });
+  tx.set(ref.collection("logs").doc(), {
+    status,
+    timestamp: now,
+    ...(status === "HOLD" ? { note: PARTNER_DISBURSAL_HOLD_NOTE } : {}),
+  });
   return ref;
 }
 
@@ -285,6 +293,7 @@ export async function getPayoutTimeline(payoutId: string): Promise<PayoutLog[]> 
       // Absent on the initial (system) entry and on entries written before
       // payout changes were attributed.
       updatedBy: data.updatedBy ?? null,
+      note: data.note ?? null,
       timestamp: data.timestamp?.toDate?.().toISOString?.() ?? data.timestamp,
     };
   });

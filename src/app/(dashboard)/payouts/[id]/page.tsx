@@ -159,6 +159,7 @@ export default function PayoutDetailPage() {
                       log.status.charAt(0) + log.status.slice(1).toLowerCase()}
                   </p>
                   <p className="text-xs text-ink-400">{format(new Date(log.timestamp), "d MMM yyyy, h:mm a")}</p>
+                  {log.note && <p className="text-xs text-ink-500">{log.note}</p>}
                 </div>
               </li>
             ))}

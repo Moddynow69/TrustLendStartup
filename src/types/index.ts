@@ -165,6 +165,8 @@ export interface PayoutLog {
   /** Who made the change; null for system entries (e.g. creation). */
   updatedBy: string | null;
   timestamp: string;
+  /** Why, for system entries such as a payout held for review. */
+  note: string | null;
 }
 
 /** Role-scoped counts shown on the dashboard (GET /api/dashboard). */

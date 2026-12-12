@@ -13,6 +13,8 @@ import {
   toLocalInput,
 } from "@/components/leads/occurred-at-field";
 import { useUpdateLeadStatus } from "@/hooks/use-leads";
+import { useAuth } from "@/hooks/use-auth";
+import { initialPayoutStatus } from "@/lib/business/payout-status";
 import {
   getNextValidStatuses,
   missingForTransition,
@@ -48,6 +50,7 @@ export function StatusUpdateModal({
   // minute) can fall a few seconds before the current stage began.
   const [whenTouched, setWhenTouched] = useState(false);
   const mutation = useUpdateLeadStatus(lead.id);
+  const { user } = useAuth();
 
   useEffect(() => {
     if (open) setWhen(toLocalInput(new Date()));
@@ -239,6 +242,11 @@ export function StatusUpdateModal({
 
         {isDisburseSelected && (
           <div className="space-y-2">
+            {user && initialPayoutStatus(user.role) === "HOLD" && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                The payout will start in Dump/On hold until an Admin checks the commission and releases it.
+              </p>
+            )}
             {lead.sanctionedAmount != null && (
               <p className="text-sm text-ink-500">
                 Sanctioned amount:{" "}

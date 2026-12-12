@@ -20,6 +20,7 @@ import {
 import { occurredAtProblem } from "@/lib/business/stage-dates";
 import { allowedVerificationColors, verificationRejectsLead } from "@/lib/business/verification";
 import { createPayoutInTransaction, payoutCalculationInTransaction } from "@/lib/db/payouts";
+import { initialPayoutStatus } from "@/lib/business/payout-status";
 
 const toIso = (v: unknown): string | null =>
   v == null ? null : ((v as { toDate?: () => Date }).toDate?.().toISOString() ?? String(v));
@@ -335,6 +336,8 @@ export async function transitionLeadStatus(
         // Payouts are calculated on the amount the lender sanctioned.
         amount: finalSanctionedAmount,
         calc,
+        // A partner disbursing their own confirmation: held for Admin review.
+        initialStatus: initialPayoutStatus(user.role),
       });
     }
 

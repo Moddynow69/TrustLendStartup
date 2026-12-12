@@ -12,6 +12,7 @@ import {
 import {
   getNextPayoutStatuses,
   INITIAL_PAYOUT_STATUS,
+  initialPayoutStatus,
   normalizePayoutStatus,
   PAYOUT_STATUS_LABELS,
   PAYOUT_STATUS_OPTIONS,
@@ -84,5 +85,15 @@ describe("creating a lead: plans", () => {
     expect(createLeadSchema.safeParse({ ...base, loan: other, caseType: "SECURED" }).success).toBe(false);
     expect(createLeadSchema.safeParse({ ...base, loan: other, caseType: "SECURED", selectedPlan: "50-50" }).success).toBe(true);
     expect(createLeadSchema.safeParse({ ...base, loan: other, caseType: "UNSECURED" }).success).toBe(true);
+  });
+});
+
+describe("who disbursed the lead", () => {
+  it("holds payouts a partner disbursed themselves for Admin review", () => {
+    expect(initialPayoutStatus("PARTNER")).toBe("HOLD");
+    expect(initialPayoutStatus("ADMIN")).toBe("APPROVED");
+    expect(initialPayoutStatus("OPERATIONS")).toBe("APPROVED");
+    // Releasing it goes back to Approved, from where it can be paid.
+    expect(getNextPayoutStatuses("HOLD")).toEqual(["APPROVED"]);
   });
 });
