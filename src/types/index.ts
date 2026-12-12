@@ -57,10 +57,15 @@ export type FiVisit = "RESIDENTIAL" | "OFFICE";
 /** When each FI visit took place (ISO timestamp), or null if not yet recorded. */
 export type FiVisits = Record<FiVisit, string | null>;
 
-export type PayoutStatus = "PENDING" | "APPROVED" | "PAID" | "HOLD";
+/** HOLD is shown as "Dump/On hold". New payouts start APPROVED. */
+export type PayoutStatus = "APPROVED" | "PAID" | "HOLD";
 
-/** 50-50 / 70-30 / 90-10 are fixed plans; PERSONALIZED resolves via the
- * lead creator's `personalizedPayoutRate`, set by an admin. */
+/** PLAN: the plan splits the lender's commission (secured leads).
+ * UNSECURED_FLAT: a flat 0.25% of the sanctioned amount (unsecured leads). */
+export type PayoutScheme = "PLAN" | "UNSECURED_FLAT";
+
+/** Secured leads only. 50-50 / 70-30 are fixed plans (90-10 is retired);
+ * PERSONALIZED resolves via the payee's `personalizedPayoutRate`. */
 export type PayoutPlan = "50-50" | "70-30" | "90-10" | "PERSONALIZED";
 
 export interface UserProfile {
@@ -94,8 +99,9 @@ export interface Lead {
   assignedTo: string;
   createdBy: string;
   verifiedBy: string | null;
-  /** Payout rate plan chosen at lead creation; fixed once submitted. */
-  selectedPlan: PayoutPlan;
+  /** Payout plan chosen at lead creation; fixed once submitted. null on
+   * unsecured leads, which pay a flat rate. */
+  selectedPlan: PayoutPlan | null;
   /** Entered at Final Sanction; payouts are calculated on it. */
   sanctionedAmount: number | null;
   /** Unsecured leads' FI stage. */
@@ -129,15 +135,20 @@ export interface LeadRemark {
 }
 
 /**
- * The DSA/PARTNER's share of the lender's commission on a disbursed lead.
- * Rates are 0-1 decimals: commissionAmount = loan amount × commissionRate,
- * payoutAmount = commissionAmount × payoutRate (= 1 − the plan's admin share).
+ * The partner's payout on a disbursed lead. Rates are 0-1 decimals.
+ *  - PLAN (secured): commissionAmount = baseAmount × commissionRate,
+ *    payoutAmount = commissionAmount × payoutRate (= 1 − the plan's LB share)
+ *  - UNSECURED_FLAT: payoutAmount = baseAmount × payoutRate (0.0025);
+ *    no commission is recorded
  */
 export interface Payout {
   id: string;
   leadId: string;
-  /** The DSA/PARTNER being paid: the lead's assignee when it was disbursed. */
+  /** The partner being paid: the lead's assignee when it was disbursed. */
   payeeId: string | null;
+  scheme: PayoutScheme;
+  /** The amount the payout was calculated on (the sanctioned amount); null on older payouts. */
+  baseAmount: number | null;
   /** null on payouts created before commission-based payouts existed. */
   commissionRate: number | null;
   commissionAmount: number | null;
@@ -163,8 +174,8 @@ export interface DashboardStats {
   green: number;
   disbursed: number;
   rejected: number;
-  /** null for Operations, who have no access to payouts. */
-  pendingPayouts: number | null;
+  /** Approved payouts not yet paid; null for Operations, who have no access to payouts. */
+  awaitingPayment: number | null;
   /** Leads with no verification colour yet: shown to Operations instead. */
   awaitingVerification: number | null;
   /** Leads with at least one open "new copy" document request. */
@@ -249,4 +260,16 @@ export interface PaginatedResult<T> {
 export interface ApiError {
   error: string;
   details?: unknown;
+}
+
+/** Role-scoped payout totals for the Payouts page (GET /api/payouts/summary). */
+export interface PayoutSummary {
+  total: number;
+  approved: number;
+  hold: number;
+  paid: number;
+  /** ₹ total of paid payouts ("Total payout received"). */
+  paidAmount: number;
+  /** ₹ total of approved payouts not yet paid. */
+  awaitingAmount: number;
 }

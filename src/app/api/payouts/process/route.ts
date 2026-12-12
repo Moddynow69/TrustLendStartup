@@ -6,15 +6,18 @@ import { handleApiError } from "@/lib/api-response";
 
 /**
  * Manual/administrative payout creation for a DISBURSED lead that has no
- * payout yet. `commissionRate` is the lender's commission as a percent;
- * the lead's plan splits it exactly as at disbursal.
+ * payout yet, calculated exactly as at disbursal. `commissionRate` (the
+ * lender's commission as a percent) is needed for secured leads only.
  */
 export async function POST(req: NextRequest) {
   try {
     await requireRole(req, ["ADMIN"]);
     const body = processPayoutSchema.parse(await req.json());
 
-    const payout = await createPayoutForLead(body.leadId, body.commissionRate / 100);
+    const payout = await createPayoutForLead(
+      body.leadId,
+      body.commissionRate != null ? body.commissionRate / 100 : undefined
+    );
     return NextResponse.json({ payout }, { status: 201 });
   } catch (err) {
     return handleApiError(err);

@@ -20,7 +20,7 @@ export function ReassignLeadModal({
   open,
   onClose,
 }: {
-  lead: Pick<Lead, "id" | "assignedTo" | "selectedPlan">;
+  lead: Pick<Lead, "id" | "assignedTo" | "selectedPlan" | "caseType">;
   assignedToName: string | null;
   open: boolean;
   onClose: () => void;
@@ -34,7 +34,7 @@ export function ReassignLeadModal({
     (u) => u.role === "PARTNER" && u.isActive && u.id !== lead.assignedTo
   );
   // On the Personalized plan, the assignee's own rate is used at disbursal.
-  const needsRate = lead.selectedPlan === "PERSONALIZED";
+  const needsRate = lead.caseType === "SECURED" && lead.selectedPlan === "PERSONALIZED";
   const options = eligible.filter((u) => !needsRate || u.personalizedPayoutRate != null);
   const hiddenForRate = eligible.length - options.length;
 

@@ -19,7 +19,7 @@ import {
 } from "@/lib/business/status-flow";
 import { occurredAtProblem } from "@/lib/business/stage-dates";
 import { allowedVerificationColors, verificationRejectsLead } from "@/lib/business/verification";
-import { createPayoutInTransaction, readAdminShareInTransaction } from "@/lib/db/payouts";
+import { createPayoutInTransaction, payoutCalculationInTransaction } from "@/lib/db/payouts";
 
 const toIso = (v: unknown): string | null =>
   v == null ? null : ((v as { toDate?: () => Date }).toDate?.().toISOString() ?? String(v));
@@ -40,7 +40,7 @@ function serializeLead(id: string, data: FirebaseFirestore.DocumentData): Lead {
     assignedTo: data.assignedTo,
     createdBy: data.createdBy,
     verifiedBy: data.verifiedBy ?? null,
-    selectedPlan: data.selectedPlan,
+    selectedPlan: data.selectedPlan ?? null,
     sanctionedAmount: typeof data.sanctionedAmount === "number" ? data.sanctionedAmount : null,
     fiVisits: {
       RESIDENTIAL: toIso(data.fiVisits?.RESIDENTIAL),
@@ -61,7 +61,8 @@ export async function createLead(input: {
   bank: string;
   caseType: CaseType;
   createdBy: string;
-  selectedPlan: PayoutPlan;
+  /** null for unsecured leads. */
+  selectedPlan: PayoutPlan | null;
 }): Promise<Lead> {
   const ref = adminDb.collection(COLLECTIONS.leads).doc();
   const now = FieldValue.serverTimestamp();
@@ -309,15 +310,17 @@ export async function transitionLeadStatus(
     const finalSanctionedAmount = sanctionedAmount ?? lead.sanctionedAmount;
 
     if (nextStatus === "DISBURSED") {
-      if (commissionRate == null || finalSanctionedAmount == null) {
-        throw new BadRequestError("Enter the sanctioned amount and the lender's commission rate to disburse this lead");
+      if (finalSanctionedAmount == null) {
+        throw new BadRequestError("Enter the sanctioned amount to disburse this lead");
       }
       // The lead's current assignee is paid (and their personalized rate applies).
+      // Unsecured leads pay the flat rate; secured leads split the commission by plan.
       const payeeId = lead.assignedTo ?? lead.createdBy;
-      const adminShare = await readAdminShareInTransaction(tx, {
-        selectedPlan: lead.selectedPlan,
-        payeeId,
-      });
+      const calc = await payoutCalculationInTransaction(
+        tx,
+        { caseType: lead.caseType, selectedPlan: lead.selectedPlan, payeeId },
+        commissionRate
+      );
       // Payout before the lead writes: its duplicate check is the last read,
       // and it throws before any write is staged.
       await createPayoutInTransaction(tx, {
@@ -326,8 +329,7 @@ export async function transitionLeadStatus(
         payeeId,
         // Payouts are calculated on the amount the lender sanctioned.
         amount: finalSanctionedAmount,
-        commissionRate,
-        adminShare,
+        calc,
       });
     }
 
@@ -450,7 +452,11 @@ export async function reassignLead(
     if (!to.isActive) {
       throw new BadRequestError(`${to.name}'s account is disabled.`);
     }
-    if (lead.selectedPlan === "PERSONALIZED" && typeof to.personalizedPayoutRate !== "number") {
+    if (
+      lead.caseType === "SECURED" &&
+      lead.selectedPlan === "PERSONALIZED" &&
+      typeof to.personalizedPayoutRate !== "number"
+    ) {
       throw new BadRequestError(
         `This lead uses the Personalized plan, and ${to.name} has no personalized rate. ` +
           "Set one in User Management first."

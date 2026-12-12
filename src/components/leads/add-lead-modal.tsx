@@ -16,7 +16,9 @@ import { Button } from "@/components/ui/button";
 import { useCreateLead } from "@/hooks/use-leads";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiClientError } from "@/lib/api-client";
-import type { PayoutPlan } from "@/types";
+import { caseTypeFor, LOAN_TYPES } from "@/lib/business/loan-products";
+import type { SelectablePlan } from "@/lib/business/payout-plans";
+import type { CaseType } from "@/types";
 
 export function AddLeadModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { user } = useAuth();
@@ -28,8 +30,13 @@ export function AddLeadModal({ open, onClose }: { open: boolean; onClose: () => 
     bank: "",
   });
   const [loanForm, setLoanForm] = useState<LoanFormValue>(EMPTY_LOAN_FORM);
-  const [selectedPlan, setSelectedPlan] = useState<PayoutPlan | "">("");
+  const [selectedPlan, setSelectedPlan] = useState<SelectablePlan | "">("");
   const [error, setError] = useState<string | null>(null);
+
+  // Plans apply to secured loans only; known as soon as the loan type is picked.
+  const caseType: CaseType | null = loanForm.type
+    ? (LOAN_TYPES[loanForm.type].caseType ?? (loanForm.caseType || null))
+    : null;
 
   function update<K extends keyof typeof form>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -50,8 +57,9 @@ export function AddLeadModal({ open, onClose }: { open: boolean; onClose: () => 
       setError(loan.error);
       return;
     }
-    if (!selectedPlan) {
-      setError("Please select a payout rate plan.");
+    const isSecured = caseTypeFor(loan.loan, loan.caseType) === "SECURED";
+    if (isSecured && !selectedPlan) {
+      setError("Please select a payout plan.");
       return;
     }
 
@@ -62,7 +70,7 @@ export function AddLeadModal({ open, onClose }: { open: boolean; onClose: () => 
         caseType: loan.caseType,
         amount,
         bank: form.bank,
-        selectedPlan,
+        selectedPlan: isSecured && selectedPlan ? selectedPlan : undefined,
       });
       toast.success("Lead created");
       setForm({ customerName: "", amount: "", bank: "" });
@@ -91,11 +99,19 @@ export function AddLeadModal({ open, onClose }: { open: boolean; onClose: () => 
           onChange={(e) => update("amount", e.target.value)}
         />
         <LenderCombobox value={form.bank} onChange={(v) => update("bank", v)} />
-        <PayoutPlanSelect
-          value={selectedPlan}
-          onChange={setSelectedPlan}
-          personalizedPayoutRate={user?.personalizedPayoutRate}
-        />
+        {caseType === "SECURED" && (
+          <PayoutPlanSelect
+            value={selectedPlan}
+            onChange={setSelectedPlan}
+            personalizedPayoutRate={user?.personalizedPayoutRate}
+          />
+        )}
+        {caseType === "UNSECURED" && (
+          <p className="rounded-lg bg-ink-50 px-3 py-2.5 text-sm text-ink-600">
+            Unsecured loans pay a flat <span className="font-medium text-ink-900">0.25% of the sanctioned amount</span>{" "}
+            to you. No payout plan is needed.
+          </p>
+        )}
 
         {error && <p className="text-sm text-status-red">{error}</p>}
 

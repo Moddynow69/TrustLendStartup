@@ -35,18 +35,23 @@ export async function POST(req: NextRequest) {
 
     const body = createLeadSchema.parse(await req.json());
 
-    if (body.selectedPlan === "PERSONALIZED" && user.personalizedPayoutRate == null) {
+    // The loan type sets the case type (only "Other" uses the chosen one),
+    // and the list label is generated, so they can't disagree.
+    const { caseType: chosenCaseType, selectedPlan, ...rest } = body;
+    const caseType = caseTypeFor(body.loan, chosenCaseType);
+    // Plans apply to secured leads only; unsecured leads pay a flat rate.
+    const plan = caseType === "SECURED" ? (selectedPlan ?? null) : null;
+
+    if (plan === "PERSONALIZED" && user.personalizedPayoutRate == null) {
       throw new BadRequestError(
         "No personalized payout rate has been set for your account. Ask an admin to configure one, or choose a different plan."
       );
     }
 
-    // The loan type sets the case type (only "Other" uses the chosen one),
-    // and the list label is generated, so they can't disagree.
-    const { caseType: chosenCaseType, ...rest } = body;
     const lead = await createLead({
       ...rest,
-      caseType: caseTypeFor(body.loan, chosenCaseType),
+      selectedPlan: plan,
+      caseType,
       productType: shortLoanLabel(body.loan),
       createdBy: user.id,
     });

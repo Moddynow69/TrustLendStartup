@@ -21,7 +21,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     const body = adminLeadUpdateSchema.parse(await req.json());
     const lead = await getLeadById(params.id); // 404s if missing
 
-    const { note, loan, caseType: chosenCaseType, ...fields } = body;
+    const { note, loan, caseType: chosenCaseType, selectedPlan, ...fields } = body;
     const loanFields: Record<string, unknown> = {};
     if (loan) {
       const caseType = caseTypeFor(loan, chosenCaseType);
@@ -31,6 +31,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         );
       }
       Object.assign(loanFields, { loan, caseType, productType: shortLoanLabel(loan) });
+      // Plans apply to secured leads only: a lead becoming secured needs one.
+      if (caseType === "SECURED" && !lead.selectedPlan) {
+        if (!selectedPlan) {
+          throw new BadRequestError("This lead becomes secured, so it needs a payout plan (selectedPlan).");
+        }
+        loanFields.selectedPlan = selectedPlan;
+      }
+    } else if (selectedPlan) {
+      throw new BadRequestError("A lead's payout plan is fixed once submitted.");
     }
     const ref = adminDb.collection(COLLECTIONS.leads).doc(params.id);
     const now = FieldValue.serverTimestamp();

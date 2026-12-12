@@ -63,7 +63,8 @@ export function useCreateLead() {
       bank: string;
       /** Only for "Other" loans; the server sets it for HL/LAP/PL/BL. */
       caseType?: "SECURED" | "UNSECURED";
-      selectedPlan: "50-50" | "70-30" | "90-10" | "PERSONALIZED";
+      /** Secured leads only. */
+      selectedPlan?: "50-50" | "70-30" | "PERSONALIZED";
     }) => api.post<{ lead: Lead }>("/api/leads", input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["leads"] });

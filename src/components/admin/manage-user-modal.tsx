@@ -20,8 +20,10 @@ export function ManageUserModal({
 }) {
   const [role, setRole] = useState<Role>(user.role);
   const [newPassword, setNewPassword] = useState("");
+  // Entered as the partner's share (plans read partner first, e.g. 70-30);
+  // stored as the LB share, like every plan rate.
   const [personalizedRate, setPersonalizedRate] = useState(
-    user.personalizedPayoutRate != null ? String(Math.round(user.personalizedPayoutRate * 100)) : ""
+    user.personalizedPayoutRate != null ? String(100 - Math.round(user.personalizedPayoutRate * 100)) : ""
   );
   const [rateError, setRateError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +47,7 @@ export function ManageUserModal({
       return;
     }
     try {
-      await updateUser.mutateAsync({ personalizedPayoutRate: pct });
+      await updateUser.mutateAsync({ personalizedPayoutRate: 100 - pct });
       toast.success("Personalized rate saved");
     } catch (err) {
       setRateError(err instanceof ApiClientError ? err.message : "Failed to save rate");
@@ -123,15 +125,15 @@ export function ManageUserModal({
 
         <div className="space-y-2 border-t border-ink-100 pt-4">
           <Input
-            label="Personalized admin share (%)"
+            label="Partner's share on Personalized cases (%)"
             type="number"
             min="1"
             max="99"
             step="1"
-            placeholder="e.g. 65"
+            placeholder="e.g. 80"
             value={personalizedRate}
             onChange={(e) => setPersonalizedRate(e.target.value)}
-            hint="Admin's share of the lender commission on this user's Personalized-plan leads (e.g. 65 means the user gets 35%). Leave blank to hide the option."
+            hint="The partner's share of the lender commission on their Personalized cases (e.g. 80 means the partner gets 80% and LB 20%). Leave blank to hide the option."
           />
           {rateError && <p className="text-sm text-status-red">{rateError}</p>}
           <Button

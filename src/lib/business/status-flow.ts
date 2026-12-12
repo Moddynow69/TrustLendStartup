@@ -101,11 +101,12 @@ export const EMPTY_FI_VISITS: FiVisits = { RESIDENTIAL: null, OFFICE: null };
  *  - Final Sanction needs the sanctioned amount
  *  - Disbursed needs a sanctioned amount (already on the lead, or entered
  *    now for leads that reached Final Sanction before it was recorded)
- *    and the lender's commission
+ *    and, for secured leads, the lender's commission (unsecured leads pay
+ *    a flat 0.25% of the sanctioned amount)
  * REJECTED never needs these.
  */
 export function missingForTransition(
-  lead: { status: LeadStatus; fiVisits: FiVisits; sanctionedAmount: number | null },
+  lead: { caseType: CaseType; status: LeadStatus; fiVisits: FiVisits; sanctionedAmount: number | null },
   nextStatus: LeadStatus,
   input: { sanctionedAmount?: number; commissionRate?: number }
 ): string | null {
@@ -123,7 +124,9 @@ export function missingForTransition(
     if (lead.sanctionedAmount == null && input.sanctionedAmount == null) {
       return "Enter the sanctioned amount to disburse this lead.";
     }
-    if (input.commissionRate == null) return "Enter the lender's commission rate to disburse this lead.";
+    if (lead.caseType === "SECURED" && input.commissionRate == null) {
+      return "Enter the lender's commission rate to disburse this lead.";
+    }
   }
   return null;
 }

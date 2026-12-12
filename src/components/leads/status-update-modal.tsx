@@ -6,16 +6,38 @@ import { clsx } from "clsx";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/form";
-import { OccurredAtField, localInputToIso, occurredAtInputProblem, toLocalInput } from "@/components/leads/occurred-at-field";
+import {
+  OccurredAtField,
+  localInputToIso,
+  occurredAtInputProblem,
+  toLocalInput,
+} from "@/components/leads/occurred-at-field";
 import { useUpdateLeadStatus } from "@/hooks/use-leads";
-import { getNextValidStatuses, missingForTransition, STATUS_LABELS } from "@/lib/business/status-flow";
-import { calculatePayout, PAYOUT_PLANS } from "@/lib/business/payout-plans";
+import {
+  getNextValidStatuses,
+  missingForTransition,
+  STATUS_LABELS,
+} from "@/lib/business/status-flow";
+import {
+  calculatePayout,
+  computePayout,
+  PAYOUT_PLANS,
+  payoutTermsLabel,
+} from "@/lib/business/payout-plans";
 import { ApiClientError } from "@/lib/api-client";
 import type { Lead, LeadStatus } from "@/types";
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
-export function StatusUpdateModal({ lead, open, onClose }: { lead: Lead; open: boolean; onClose: () => void }) {
+export function StatusUpdateModal({
+  lead,
+  open,
+  onClose,
+}: {
+  lead: Lead;
+  open: boolean;
+  onClose: () => void;
+}) {
   const nextOptions = getNextValidStatuses(lead.caseType, lead.status);
   const [selected, setSelected] = useState<LeadStatus | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
@@ -44,35 +66,74 @@ export function StatusUpdateModal({ lead, open, onClose }: { lead: Lead; open: b
 
   const isRejectSelected = selected === "REJECTED";
   const isDisburseSelected = selected === "DISBURSED";
+  // Unsecured leads pay a flat 0.25% of the sanctioned amount: no commission to enter.
+  const isSecured = lead.caseType === "SECURED";
+  const needsCommission = isDisburseSelected && isSecured;
   const needsSanctioned =
-    selected === "FINAL_SANCTION" || (isDisburseSelected && lead.sanctionedAmount == null);
+    selected === "FINAL_SANCTION" ||
+    (isDisburseSelected && lead.sanctionedAmount == null);
 
   const sanctioned = Number(sanctionedInput);
-  const sanctionedValid = sanctionedInput.trim() !== "" && Number.isFinite(sanctioned) && sanctioned > 0;
+  const sanctionedValid =
+    sanctionedInput.trim() !== "" &&
+    Number.isFinite(sanctioned) &&
+    sanctioned > 0;
   const commissionPct = Number(commissionInput);
   const commissionValid =
-    commissionInput.trim() !== "" && Number.isFinite(commissionPct) && commissionPct > 0 && commissionPct <= 100;
+    commissionInput.trim() !== "" &&
+    Number.isFinite(commissionPct) &&
+    commissionPct > 0 &&
+    commissionPct <= 100;
 
   // Payouts are calculated on the sanctioned amount.
-  const payoutBase = lead.sanctionedAmount ?? (sanctionedValid ? sanctioned : null);
+  const payoutBase =
+    lead.sanctionedAmount ?? (sanctionedValid ? sanctioned : null);
   // The PERSONALIZED split depends on the payee's profile, which only the
   // server resolves, so the preview shows the partner share for fixed plans only.
+  const plan = lead.selectedPlan;
   const preview =
-    commissionValid && payoutBase != null && lead.selectedPlan !== "PERSONALIZED"
-      ? calculatePayout(payoutBase, commissionPct / 100, PAYOUT_PLANS[lead.selectedPlan].rate)
+    isSecured &&
+    commissionValid &&
+    payoutBase != null &&
+    plan &&
+    plan !== "PERSONALIZED"
+      ? calculatePayout(
+          payoutBase,
+          commissionPct / 100,
+          PAYOUT_PLANS[plan].rate,
+        )
       : null;
   const commissionAmount =
-    commissionValid && payoutBase != null ? calculatePayout(payoutBase, commissionPct / 100, 0).commissionAmount : null;
+    isSecured && commissionValid && payoutBase != null
+      ? calculatePayout(payoutBase, commissionPct / 100, 0).commissionAmount
+      : null;
+  const flatPayout =
+    !isSecured && payoutBase != null
+      ? computePayout(payoutBase, { scheme: "UNSECURED_FLAT" }).payoutAmount
+      : null;
 
   // FI visits (and anything else the server would refuse) block moving on.
   const blocked = selected
     ? missingForTransition(lead, selected, {
-        sanctionedAmount: needsSanctioned ? (sanctionedValid ? sanctioned : undefined) : undefined,
-        commissionRate: isDisburseSelected ? (commissionValid ? commissionPct : undefined) : undefined,
+        sanctionedAmount: needsSanctioned
+          ? sanctionedValid
+            ? sanctioned
+            : undefined
+          : undefined,
+        commissionRate: needsCommission
+          ? commissionValid
+            ? commissionPct
+            : undefined
+          : undefined,
       })
     : null;
-  const fiBlocked = selected && selected !== "REJECTED" && blocked?.startsWith("Record the") ? blocked : null;
-  const whenProblem = whenTouched ? occurredAtInputProblem(when, lead.stageEnteredAt ?? lead.createdAt) : null;
+  const fiBlocked =
+    selected && selected !== "REJECTED" && blocked?.startsWith("Record the")
+      ? blocked
+      : null;
+  const whenProblem = whenTouched
+    ? occurredAtInputProblem(when, lead.stageEnteredAt ?? lead.createdAt)
+    : null;
 
   const canSubmit =
     !!selected &&
@@ -80,7 +141,7 @@ export function StatusUpdateModal({ lead, open, onClose }: { lead: Lead; open: b
     !whenProblem &&
     (!isRejectSelected || !!rejectionReason.trim()) &&
     (!needsSanctioned || sanctionedValid) &&
-    (!isDisburseSelected || commissionValid);
+    (!needsCommission || commissionValid);
 
   async function handleSubmit() {
     if (!selected || !canSubmit) return;
@@ -88,14 +149,18 @@ export function StatusUpdateModal({ lead, open, onClose }: { lead: Lead; open: b
       await mutation.mutateAsync({
         status: selected,
         rejectionReason: isRejectSelected ? rejectionReason : undefined,
-        commissionRate: isDisburseSelected ? commissionPct : undefined,
+        commissionRate: needsCommission ? commissionPct : undefined,
         sanctionedAmount: needsSanctioned ? sanctioned : undefined,
-        occurredAt: whenTouched ? localInputToIso(when) ?? undefined : undefined,
+        occurredAt: whenTouched
+          ? (localInputToIso(when) ?? undefined)
+          : undefined,
       });
       toast.success(`Lead moved to ${STATUS_LABELS[selected] ?? selected}`);
       close();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? err.message : "Failed to update status");
+      toast.error(
+        err instanceof ApiClientError ? err.message : "Failed to update status",
+      );
     }
   }
 
@@ -103,7 +168,8 @@ export function StatusUpdateModal({ lead, open, onClose }: { lead: Lead; open: b
     return (
       <Modal open={open} onClose={close} title="Update status">
         <p className="text-sm text-ink-500">
-          This lead is at a terminal stage ({STATUS_LABELS[lead.status] ?? lead.status}) and cannot move further.
+          This lead is at a terminal stage (
+          {STATUS_LABELS[lead.status] ?? lead.status}) and cannot move further.
         </p>
       </Modal>
     );
@@ -126,14 +192,18 @@ export function StatusUpdateModal({ lead, open, onClose }: { lead: Lead; open: b
                 ? opt === "REJECTED"
                   ? "border-status-red bg-red-50 text-status-red"
                   : "border-brand-500 bg-brand-50 text-brand-700"
-                : "border-ink-100 text-ink-700 hover:bg-ink-50"
+                : "border-ink-100 text-ink-700 hover:bg-ink-50",
             )}
           >
             {STATUS_LABELS[opt] ?? opt}
           </button>
         ))}
 
-        {fiBlocked && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{fiBlocked}</p>}
+        {fiBlocked && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            {fiBlocked}
+          </p>
+        )}
 
         {isRejectSelected && (
           <textarea
@@ -159,7 +229,11 @@ export function StatusUpdateModal({ lead, open, onClose }: { lead: Lead; open: b
                 ? "This lead reached Final Sanction before the sanctioned amount was recorded. Payouts are calculated on it."
                 : "The amount the lender sanctioned. Payouts are calculated on it."
             }
-            error={sanctionedInput.trim() !== "" && !sanctionedValid ? "Enter an amount greater than zero." : undefined}
+            error={
+              sanctionedInput.trim() !== "" && !sanctionedValid
+                ? "Enter an amount greater than zero."
+                : undefined
+            }
           />
         )}
 
@@ -167,37 +241,60 @@ export function StatusUpdateModal({ lead, open, onClose }: { lead: Lead; open: b
           <div className="space-y-2">
             {lead.sanctionedAmount != null && (
               <p className="text-sm text-ink-500">
-                Sanctioned amount: <span className="font-medium text-ink-900">{rupees(lead.sanctionedAmount)}</span>
+                Sanctioned amount:{" "}
+                <span className="font-medium text-ink-900">
+                  {rupees(lead.sanctionedAmount)}
+                </span>
               </p>
             )}
-            <Input
-              label="Lender commission (% of sanctioned amount)"
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              placeholder="e.g. 1.5"
-              value={commissionInput}
-              onChange={(e) => setCommissionInput(e.target.value)}
-              error={
-                commissionInput.trim() !== "" && !commissionValid
-                  ? "Enter a percentage greater than 0 and at most 100."
-                  : undefined
-              }
-            />
+            {!isSecured && (
+              <dl className="rounded-lg bg-ink-50 px-3 py-2 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-ink-500">
+                    Partner payout (flat 0.25% of sanctioned amount)
+                  </dt>
+                  <dd className="font-medium text-ink-900">
+                    {flatPayout != null ? rupees(flatPayout) : "—"}
+                  </dd>
+                </div>
+              </dl>
+            )}
+            {isSecured && (
+              <Input
+                label="Lender commission (% of sanctioned amount)"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                placeholder="e.g. 1.5"
+                value={commissionInput}
+                onChange={(e) => setCommissionInput(e.target.value)}
+                error={
+                  commissionInput.trim() !== "" && !commissionValid
+                    ? "Enter a percentage greater than 0 and at most 100."
+                    : undefined
+                }
+              />
+            )}
             {commissionAmount != null && (
               <dl className="space-y-1 rounded-lg bg-ink-50 px-3 py-2 text-sm">
                 <div className="flex justify-between">
                   <dt className="text-ink-500">Commission</dt>
-                  <dd className="font-medium text-ink-900">{rupees(commissionAmount)}</dd>
+                  <dd className="font-medium text-ink-900">
+                    {rupees(commissionAmount)}
+                  </dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-ink-500">
                     Partner payout
-                    {preview ? ` (${Math.round(preview.payoutRate * 100)}%, ${lead.selectedPlan} plan)` : ""}
+                    {preview
+                      ? ` (${Math.round(preview.payoutRate * 100)}%, ${payoutTermsLabel(lead)} plan)`
+                      : ""}
                   </dt>
                   <dd className="font-medium text-ink-900">
-                    {preview ? rupees(preview.payoutAmount) : "Split by the partner's personalized rate"}
+                    {preview
+                      ? rupees(preview.payoutAmount)
+                      : "Split by the partner's personalized rate"}
                   </dd>
                 </div>
               </dl>

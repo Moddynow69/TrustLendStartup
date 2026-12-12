@@ -1,37 +1,52 @@
 "use client";
 
 import { clsx } from "clsx";
-import { PAYOUT_PLANS, PERSONALIZED_PLAN } from "@/lib/business/payout-plans";
-import type { PayoutPlan } from "@/types";
-import { useEffect } from "react";
+import {
+  PAYOUT_PLANS,
+  PERSONALIZED_PLAN,
+  SELECTABLE_PLANS,
+  splitLabel,
+  type SelectablePlan,
+} from "@/lib/business/payout-plans";
+
+interface PlanOption {
+  plan: SelectablePlan;
+  label: string;
+  description: string;
+  termsUrl: string;
+}
+
+/** Payout plan for a new secured lead (unsecured leads pay a flat rate). */
 export function PayoutPlanSelect({
   value,
   onChange,
   personalizedPayoutRate,
 }: {
-  value: PayoutPlan | "";
-  onChange: (plan: PayoutPlan) => void;
-  /** Decimal (e.g. 0.65) set by an admin for the current user, or null if none. */
+  value: SelectablePlan | "";
+  onChange: (plan: SelectablePlan) => void;
+  /** LB share (e.g. 0.2) set by an admin for the current user, or null if none. */
   personalizedPayoutRate: number | null | undefined;
 }) {
-  const options: { plan: PayoutPlan; label: string; description: string; termsUrl: string }[] = [
-    ...(Object.entries(PAYOUT_PLANS) as [PayoutPlan, (typeof PAYOUT_PLANS)[keyof typeof PAYOUT_PLANS]][]).map(
-      ([plan, cfg]) => ({ plan, label: cfg.label, description: cfg.description, termsUrl: cfg.termsUrl })
-    ),
-  ];
+  const options = SELECTABLE_PLANS.flatMap((plan): PlanOption[] => {
+    if (plan === "PERSONALIZED") {
+      if (personalizedPayoutRate == null) return [];
+      return [
+        {
+          plan,
+          // Partner share first, like the fixed plans: e.g. "Personalized (80-20)".
+          label: `${PERSONALIZED_PLAN.label} (${splitLabel(personalizedPayoutRate)})`,
+          description: PERSONALIZED_PLAN.description,
+          termsUrl: PERSONALIZED_PLAN.termsUrl,
+        },
+      ];
+    }
+    const cfg = PAYOUT_PLANS[plan];
+    return [{ plan, label: cfg.label, description: cfg.description, termsUrl: cfg.termsUrl }];
+  });
 
-  if (personalizedPayoutRate != null) {
-    options.push({
-      plan: "PERSONALIZED",
-      // Same "admin-DSA" format as the fixed plans, e.g. "Personalized (65-35)".
-      label: `${PERSONALIZED_PLAN.label} (${Math.round(personalizedPayoutRate * 100)}-${100 - Math.round(personalizedPayoutRate * 100)})`,
-      description: PERSONALIZED_PLAN.description,
-      termsUrl: PERSONALIZED_PLAN.termsUrl,
-    });
-  }
   return (
     <div className="space-y-1.5">
-      <label className="block text-sm font-medium text-ink-700">Payout rate plan</label>
+      <label className="block text-sm font-medium text-ink-700">Payout plan</label>
       <div className="space-y-2">
         {options.map((opt) => (
           <label

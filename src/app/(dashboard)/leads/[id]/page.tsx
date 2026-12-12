@@ -19,7 +19,7 @@ import { useLead, useLeadRemarks, useLeadTimeline } from "@/hooks/use-leads";
 import { useAuth } from "@/hooks/use-auth";
 import { canReassignLead, canSetVerificationStatus, canUpdateCaseStatus } from "@/lib/business/permissions";
 import { currentStage, isTerminalStatus } from "@/lib/business/status-flow";
-import { PAYOUT_PLANS, PERSONALIZED_PLAN } from "@/lib/business/payout-plans";
+import { payoutTermsLabel } from "@/lib/business/payout-plans";
 import { fullLoanLabel } from "@/lib/business/loan-products";
 import { allowedVerificationColors } from "@/lib/business/verification";
 import type { FiVisit } from "@/types";
@@ -93,14 +93,7 @@ export default function LeadDetailPage() {
               <Row label="Case type" value={lead.caseType} />
               <Row label="Verification" value={<VerificationBadge status={lead.verificationStatus} />} />
               <Row label="Status" value={<LeadStatusBadge status={lead.status} />} />
-              {lead.selectedPlan ? <Row
-                label="Payout plan"
-                value={
-                  lead.selectedPlan === "PERSONALIZED"
-                    ? PERSONALIZED_PLAN.label
-                    : PAYOUT_PLANS[lead.selectedPlan].label
-                }
-              /> : null}
+              <Row label="Payout" value={payoutTermsLabel(lead)} />
               <Row label="Created by" value={people.createdByName ?? "—"} />
               <Row
                 label="Assigned to"

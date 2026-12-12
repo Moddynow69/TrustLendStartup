@@ -14,22 +14,22 @@ import { usePayout, usePayoutTimeline, useUpdatePayoutStatus } from "@/hooks/use
 import { useLead } from "@/hooks/use-leads";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiClientError } from "@/lib/api-client";
-import { getNextPayoutStatuses } from "@/lib/business/payout-status";
+import { getNextPayoutStatuses, PAYOUT_STATUS_LABELS } from "@/lib/business/payout-status";
+import { partnerShareLabel } from "@/lib/business/payout-plans";
 import type { PayoutStatus } from "@/types";
 import { clsx } from "clsx";
 
 /** Button text for each move an admin can make (see payout-status.ts). */
+// The only move back to Approved is releasing a payout from Dump/On hold.
 const ACTION_LABELS: Record<PayoutStatus, string> = {
-  APPROVED: "Approve",
-  HOLD: "Put on hold",
-  PENDING: "Release hold",
+  APPROVED: "Release from Dump/On hold",
+  HOLD: "Move to Dump/On hold",
   PAID: "Mark as paid",
 };
 
 const SUCCESS_MESSAGES: Record<PayoutStatus, string> = {
-  APPROVED: "Payout approved",
-  HOLD: "Payout put on hold",
-  PENDING: "Hold released",
+  APPROVED: "Payout released",
+  HOLD: "Payout moved to Dump/On hold",
   PAID: "Payout marked as paid",
 };
 
@@ -112,14 +112,20 @@ export default function PayoutDetailPage() {
             <Row label="Customer" value={lead?.customerName ?? "—"} />
             <Row label="Loan amount" value={lead ? `₹${lead.amount.toLocaleString("en-IN")}` : "—"} />
             <Row
-              label="Lender commission"
-              value={
-                payout.commissionRate != null && payout.commissionAmount != null
-                  ? `₹${payout.commissionAmount.toLocaleString("en-IN")} (${(payout.commissionRate * 100).toFixed(2)}%)`
-                  : "—"
-              }
+              label="Sanctioned amount"
+              value={payout.baseAmount != null ? `₹${payout.baseAmount.toLocaleString("en-IN")}` : "—"}
             />
-            <Row label="Partner share" value={`${(payout.payoutRate * 100).toFixed(2)}%`} />
+            {payout.scheme === "PLAN" && (
+              <Row
+                label="Lender commission"
+                value={
+                  payout.commissionRate != null && payout.commissionAmount != null
+                    ? `₹${payout.commissionAmount.toLocaleString("en-IN")} (${(payout.commissionRate * 100).toFixed(2)}%)`
+                    : "—"
+                }
+              />
+            )}
+            <Row label="Partner share" value={partnerShareLabel(payout)} />
             <Row label="Payout amount" value={`₹${payout.payoutAmount.toLocaleString("en-IN")}`} />
             <Row label="Status" value={<PayoutStatusBadge status={payout.status} />} />
             <Row label="Created" value={format(new Date(payout.createdAt), "d MMM yyyy")} />
@@ -148,7 +154,9 @@ export default function PayoutDetailPage() {
                 </span>
                 <div className="pt-1">
                   <p className="text-sm font-medium text-ink-900">
-                    {log.status.charAt(0) + log.status.slice(1).toLowerCase()}
+                    {/* "PENDING" entries predate its removal. */}
+                    {PAYOUT_STATUS_LABELS[log.status as PayoutStatus] ??
+                      log.status.charAt(0) + log.status.slice(1).toLowerCase()}
                   </p>
                   <p className="text-xs text-ink-400">{format(new Date(log.timestamp), "d MMM yyyy, h:mm a")}</p>
                 </div>
