@@ -11,6 +11,7 @@
     "test": "vitest run",
     "seed:users": "node scripts/seed-users.js",
     "migrate:roles": "node scripts/migrate-dsa-to-partner.js",
+    "migrate:stages": "node scripts/migrate-stage-flows.js",
     "backfill:payouts": "node scripts/backfill-payout-created-by.js",
     "backfill:lead-plans": "node scripts/backfill-lead-plans.js",
     "setup:documents-storage": "node scripts/setup-supabase-storage.js"

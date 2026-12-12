@@ -84,8 +84,15 @@ Every subsequent API request is authenticated by verifying that session cookie s
 
 - A lead cannot enter the Secured/Unsecured stage flow until `verificationStatus` is `GREEN` (`lib/business/status-flow.ts` + the `/status` route).
 - Stage transitions are validated against a strict ordered array per `caseType` — skipping or reversing a stage is rejected with a 400. `REJECTED` is reachable from any non-terminal stage and always requires `rejectionReason`.
-- A payout is only ever created when a lead's status becomes `DISBURSED`, in the same Firestore transaction as the status change. The admin must enter the lender's commission (% of the loan amount) to disburse; the lead's plan splits that commission, and the payout records the partner's share (`calculatePayout` in `lib/business/payout-plans.ts`):
-  - `commissionAmount = amount × commissionRate`
+- **Stage flows** (`lib/business/status-flow.ts`, unit-tested):
+  - Secured: Bank Submission → Credit → Soft Sanctioned → Technical → Legal → Final Sanction → Disbursed
+  - Unsecured: Bank Submission → Credit → FI → Underwriting → Final Sanction → Disbursed. FI has two field visits (residential, office), recorded with `POST /api/leads/[id]/fi-visits`; both are needed before Underwriting.
+  - Moving to Final Sanction requires the **sanctioned amount** (`lead.sanctionedAmount`).
+  - Every stage move and FI visit can carry `occurredAt`, the date it actually happened (defaults to now; can't be in the future or before the current stage began). The timeline shows it, plus when it was recorded if later.
+  - Old stages are mapped: JVR / Log In → Bank Submission, Sanction → Final Sanction (`LEGACY_STATUS_MAP`). `npm run migrate:stages` moves existing leads (dry run by default, `-- --apply` to write); until then the app reads them as their new stage.
+- **Timeline remarks** are Admin-only: `GET/POST /api/leads/[id]/remarks`, stored in `leads/{id}/remarks` and never included in lead or timeline responses.
+- A payout is only ever created when a lead's status becomes `DISBURSED`, in the same Firestore transaction as the status change. The lender's commission (% of the **sanctioned amount**) must be entered to disburse; the lead's plan splits that commission, and the payout records the partner's share (`calculatePayout` in `lib/business/payout-plans.ts`):
+  - `commissionAmount = sanctionedAmount × commissionRate` (leads disbursed before the sanctioned amount existed used the loan amount)
   - `payoutRate = 1 − adminShare` (e.g. 0.3 on the 70-30 plan)
   - `payoutAmount = commissionAmount × payoutRate`
 - Every lead is created with a **payout rate plan** (`lib/business/payout-plans.ts`): `50-50`, `70-30`, `90-10`, or `PERSONALIZED`. The plan rate is the admin's share of the commission, reflecting how much processing work the admin takes on; the partner gets the rest. `PERSONALIZED` resolves at disbursal time from the `personalizedPayoutRate` (also an admin share) of the lead's assignee, which only an admin can set (`/admin/users` → Manage user). A lead's plan is fixed once submitted; each plan option links out to its own terms page at `/terms/<plan>`.

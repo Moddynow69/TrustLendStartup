@@ -11,15 +11,18 @@ import { LeadStatusBadge } from "@/components/leads/status-badge";
 import { LeadTimeline } from "@/components/leads/lead-timeline";
 import { VerificationModal } from "@/components/leads/verification-modal";
 import { StatusUpdateModal } from "@/components/leads/status-update-modal";
+import { FiVisitModal } from "@/components/leads/fi-visit-modal";
+import { SectionRemarks } from "@/components/leads/section-remarks";
 import { ReassignLeadModal } from "@/components/leads/reassign-lead-modal";
 import { DocumentsCard } from "@/components/documents/documents-card";
-import { useLead, useLeadTimeline } from "@/hooks/use-leads";
+import { useLead, useLeadRemarks, useLeadTimeline } from "@/hooks/use-leads";
 import { useAuth } from "@/hooks/use-auth";
 import { canReassignLead, canSetVerificationStatus, canUpdateCaseStatus } from "@/lib/business/permissions";
-import { isTerminalStatus } from "@/lib/business/status-flow";
+import { currentStage, isTerminalStatus } from "@/lib/business/status-flow";
 import { PAYOUT_PLANS, PERSONALIZED_PLAN } from "@/lib/business/payout-plans";
 import { fullLoanLabel } from "@/lib/business/loan-products";
 import { allowedVerificationColors } from "@/lib/business/verification";
+import type { FiVisit } from "@/types";
 
 export default function LeadDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -29,6 +32,10 @@ export default function LeadDetailPage() {
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
+  const [fiVisit, setFiVisit] = useState<FiVisit | null>(null);
+  // Remarks are Admin-only: other roles never request them.
+  const isAdmin = user?.role === "ADMIN";
+  const { data: remarksData } = useLeadRemarks(id, isAdmin);
 
   if (isLoading || !data) {
     return (
@@ -79,6 +86,10 @@ export default function LeadDetailPage() {
               <Row label="Product" value={lead.loan ? fullLoanLabel(lead.loan) : lead.productType} />
               <Row label="Bank" value={lead.bank} />
               <Row label="Amount" value={`₹${lead.amount.toLocaleString("en-IN")}`} />
+              <Row
+                label="Sanctioned amount"
+                value={lead.sanctionedAmount != null ? `₹${lead.sanctionedAmount.toLocaleString("en-IN")}` : "—"}
+              />
               <Row label="Case type" value={lead.caseType} />
               <Row label="Verification" value={<VerificationBadge status={lead.verificationStatus} />} />
               <Row label="Status" value={<LeadStatusBadge status={lead.status} />} />
@@ -111,10 +122,20 @@ export default function LeadDetailPage() {
           <div className="rounded-xl border border-ink-100 bg-white p-6 shadow-card">
             <h3 className="mb-5 text-sm font-semibold uppercase tracking-wide text-ink-400">Timeline</h3>
             <LeadTimeline
-              caseType={lead.caseType}
-              currentStatus={lead.status}
+              lead={lead}
               logs={timelineData?.logs ?? []}
-              rejectionReason={lead.rejectionReason}
+              onRecordVisit={canProgress && currentStage(lead.status) === "FI" ? setFiVisit : undefined}
+              renderSectionExtra={
+                isAdmin
+                  ? (section) => (
+                      <SectionRemarks
+                        leadId={lead.id}
+                        section={section}
+                        remarks={(remarksData?.remarks ?? []).filter((r) => r.section === section)}
+                      />
+                    )
+                  : undefined
+              }
             />
           </div>
           {user && <DocumentsCard lead={lead} user={user} />}
@@ -138,16 +159,9 @@ export default function LeadDetailPage() {
         />
       )}
       {canProgress && (
-        <StatusUpdateModal
-          leadId={lead.id}
-          caseType={lead.caseType}
-          currentStatus={lead.status}
-          amount={lead.amount}
-          selectedPlan={lead.selectedPlan}
-          open={statusOpen}
-          onClose={() => setStatusOpen(false)}
-        />
+        <StatusUpdateModal lead={lead} open={statusOpen} onClose={() => setStatusOpen(false)} />
       )}
+      {canProgress && <FiVisitModal lead={lead} visit={fiVisit} onClose={() => setFiVisit(null)} />}
     </div>
   );
 }

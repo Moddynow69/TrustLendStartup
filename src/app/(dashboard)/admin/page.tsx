@@ -12,19 +12,8 @@ import { useLeads } from "@/hooks/use-leads";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useUsers } from "@/hooks/use-users";
 import type { Lead } from "@/types";
+import { STATUS_FILTER_OPTIONS } from "@/lib/business/status-flow";
 
-const ALL_STATUSES = [
-  { value: "LEAD_SUBMITTED", label: "Lead Submitted" },
-  { value: "BANK_SUBMITTED", label: "Bank Submission" },
-  { value: "TECHNICAL", label: "Technical" },
-  { value: "JVR", label: "JVR" },
-  { value: "LOGIN", label: "Log In" },
-  { value: "FI", label: "FI" },
-  { value: "CREDIT", label: "Credit" },
-  { value: "SANCTION", label: "Sanction" },
-  { value: "DISBURSED", label: "Disbursed" },
-  { value: "REJECTED", label: "Rejected" },
-];
 
 export default function AdminPage() {
   const router = useRouter();
@@ -67,7 +56,7 @@ export default function AdminPage() {
         onCaseTypeChange={setCaseType}
         status={status}
         onStatusChange={setStatus}
-        statusOptions={ALL_STATUSES}
+        statusOptions={STATUS_FILTER_OPTIONS}
       />
 
       <DataTable

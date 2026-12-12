@@ -4,11 +4,25 @@ import { Filter } from "firebase-admin/firestore";
 import { canUpdateCaseStatus, canViewAllLeads, type Actor } from "@/lib/business/permissions";
 import { normalizeRole } from "@/lib/business/roles";
 import { AuthError } from "@/lib/auth/session";
-import type { Lead, LeadLog, LeadStatus, LoanProduct, UserProfile, VerificationStatus, CaseType, PayoutPlan } from "@/types";
+import type { FiVisit, Lead, LeadLog, LeadStatus, LoanProduct, UserProfile, VerificationStatus, CaseType, PayoutPlan } from "@/types";
 import { NotFoundError, BadRequestError } from "@/lib/api-response";
-import { getInitialStatus, isTerminalStatus, isValidTransition, STATUS_LABELS } from "@/lib/business/status-flow";
+import {
+  currentStage,
+  EMPTY_FI_VISITS,
+  FI_VISIT_LABELS,
+  fiVisitLogStatus,
+  getInitialStatus,
+  isTerminalStatus,
+  isValidTransition,
+  missingForTransition,
+  STATUS_LABELS,
+} from "@/lib/business/status-flow";
+import { occurredAtProblem } from "@/lib/business/stage-dates";
 import { allowedVerificationColors, verificationRejectsLead } from "@/lib/business/verification";
 import { createPayoutInTransaction, readAdminShareInTransaction } from "@/lib/db/payouts";
+
+const toIso = (v: unknown): string | null =>
+  v == null ? null : ((v as { toDate?: () => Date }).toDate?.().toISOString() ?? String(v));
 
 function serializeLead(id: string, data: FirebaseFirestore.DocumentData): Lead {
   return {
@@ -27,6 +41,12 @@ function serializeLead(id: string, data: FirebaseFirestore.DocumentData): Lead {
     createdBy: data.createdBy,
     verifiedBy: data.verifiedBy ?? null,
     selectedPlan: data.selectedPlan,
+    sanctionedAmount: typeof data.sanctionedAmount === "number" ? data.sanctionedAmount : null,
+    fiVisits: {
+      RESIDENTIAL: toIso(data.fiVisits?.RESIDENTIAL),
+      OFFICE: toIso(data.fiVisits?.OFFICE),
+    },
+    stageEnteredAt: toIso(data.stageEnteredAt),
     createdAt: data.createdAt?.toDate?.().toISOString?.() ?? data.createdAt,
     updatedAt: data.updatedAt?.toDate?.().toISOString?.() ?? data.updatedAt,
   };
@@ -53,6 +73,9 @@ export async function createLead(input: {
     assignedTo: input.createdBy,
     // Confirmation cases arrive in Phase 4; every lead created now is a normal lead.
     kind: "LEAD",
+    sanctionedAmount: null,
+    fiVisits: EMPTY_FI_VISITS,
+    stageEnteredAt: null,
     verificationStatus: null,
     status: "LEAD_SUBMITTED",
     rejectionReason: null,
@@ -191,6 +214,7 @@ export async function setVerificationStatus(
     // flow's first stage (Section 5.1).
     if (verificationStatus === "GREEN" && lead.status === "LEAD_SUBMITTED") {
       updates.status = getInitialStatus(lead.caseType);
+      updates.stageEnteredAt = now;
     }
     if (rejects) {
       updates.status = "REJECTED";
@@ -203,6 +227,7 @@ export async function setVerificationStatus(
       note: note || `Verification set to ${verificationStatus}`,
       updatedBy: verifiedBy,
       timestamp: now,
+      occurredAt: now,
     });
     if (rejects) {
       tx.set(ref.collection("logs").doc(), {
@@ -210,6 +235,7 @@ export async function setVerificationStatus(
         note: `Rejected at verification (was ${statusLabel}): ${reason}`,
         updatedBy: verifiedBy,
         timestamp: now,
+        occurredAt: now,
       });
     }
   });
@@ -234,9 +260,17 @@ export async function transitionLeadStatus(
   leadId: string,
   nextStatus: LeadStatus,
   user: Actor,
-  options: { rejectionReason?: string; note?: string; commissionRate?: number } = {}
+  options: {
+    rejectionReason?: string;
+    note?: string;
+    commissionRate?: number;
+    /** Required for FINAL_SANCTION (and DISBURSED if not yet recorded). */
+    sanctionedAmount?: number;
+    /** When the move actually happened; defaults to now. */
+    occurredAt?: Date;
+  } = {}
 ): Promise<Lead> {
-  const { rejectionReason, note, commissionRate } = options;
+  const { rejectionReason, note, commissionRate, sanctionedAmount, occurredAt } = options;
   const updatedBy = user.id;
   const ref = adminDb.collection(COLLECTIONS.leads).doc(leadId);
 
@@ -256,14 +290,27 @@ export async function transitionLeadStatus(
     }
     if (!isValidTransition(lead.caseType, lead.status, nextStatus)) {
       throw new BadRequestError(
-        `Cannot move a ${lead.caseType} lead from ${lead.status} to ${nextStatus}. ` +
-          "Stages must progress in order and cannot be skipped or reversed."
+        `Cannot move a ${lead.caseType} lead from ${STATUS_LABELS[lead.status] ?? lead.status} to ` +
+          `${STATUS_LABELS[nextStatus] ?? nextStatus}. Stages must progress in order and cannot be skipped or reversed.`
       );
     }
+    const missing = missingForTransition(lead, nextStatus, { sanctionedAmount, commissionRate });
+    if (missing) throw new BadRequestError(missing);
+    if (sanctionedAmount != null && nextStatus !== "FINAL_SANCTION" && nextStatus !== "DISBURSED") {
+      throw new BadRequestError("The sanctioned amount is entered at Final Sanction.");
+    }
+    if (nextStatus === "DISBURSED" && sanctionedAmount != null && lead.sanctionedAmount != null) {
+      throw new BadRequestError("This lead's sanctioned amount is already recorded.");
+    }
+    if (occurredAt) {
+      const problem = occurredAtProblem(occurredAt, lead);
+      if (problem) throw new BadRequestError(problem);
+    }
+    const finalSanctionedAmount = sanctionedAmount ?? lead.sanctionedAmount;
 
     if (nextStatus === "DISBURSED") {
-      if (commissionRate == null) {
-        throw new BadRequestError("Enter the lender's commission rate to disburse this lead");
+      if (commissionRate == null || finalSanctionedAmount == null) {
+        throw new BadRequestError("Enter the sanctioned amount and the lender's commission rate to disburse this lead");
       }
       // The lead's current assignee is paid (and their personalized rate applies).
       const payeeId = lead.assignedTo ?? lead.createdBy;
@@ -277,23 +324,84 @@ export async function transitionLeadStatus(
         leadId,
         createdBy: lead.createdBy,
         payeeId,
-        amount: lead.amount,
+        // Payouts are calculated on the amount the lender sanctioned.
+        amount: finalSanctionedAmount,
         commissionRate,
         adminShare,
       });
     }
 
     const now = FieldValue.serverTimestamp();
-    tx.update(ref, {
+    const happened = occurredAt ?? now;
+    const updates: FirebaseFirestore.DocumentData = {
       status: nextStatus,
       rejectionReason: nextStatus === "REJECTED" ? rejectionReason : null,
+      stageEnteredAt: happened,
       updatedAt: now,
-    });
+    };
+    if (sanctionedAmount != null) updates.sanctionedAmount = sanctionedAmount;
+    tx.update(ref, updates);
+    const label = STATUS_LABELS[nextStatus] ?? nextStatus;
     tx.set(ref.collection("logs").doc(), {
       status: nextStatus,
-      note: note || (nextStatus === "REJECTED" ? `Rejected: ${rejectionReason}` : `Moved to ${nextStatus}`),
+      note:
+        note ||
+        (nextStatus === "REJECTED"
+          ? `Rejected: ${rejectionReason}`
+          : sanctionedAmount != null
+          ? `Moved to ${label} (sanctioned ₹${sanctionedAmount.toLocaleString("en-IN")})`
+          : `Moved to ${label}`),
       updatedBy,
       timestamp: now,
+      occurredAt: happened,
+    });
+  });
+
+  const updatedSnap = await ref.get();
+  return serializeLead(updatedSnap.id, updatedSnap.data()!);
+}
+
+/**
+ * Records one of an unsecured lead's FI field visits (residential or
+ * office). Both are needed before the lead can move on to Underwriting.
+ * Same permission as moving the lead's stages; checked in the transaction.
+ */
+export async function recordFiVisit(
+  leadId: string,
+  visit: FiVisit,
+  user: Actor,
+  options: { occurredAt?: Date; note?: string } = {}
+): Promise<Lead> {
+  const ref = adminDb.collection(COLLECTIONS.leads).doc(leadId);
+
+  await adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new NotFoundError("Lead not found");
+    const lead = serializeLead(snap.id, snap.data()!);
+
+    if (!canUpdateCaseStatus(user, lead)) {
+      throw new AuthError("You can't update this lead's stages", 403);
+    }
+    if (lead.verificationStatus !== "GREEN" || currentStage(lead.status) !== "FI") {
+      throw new BadRequestError("Field visits are recorded while the lead is at the FI stage.");
+    }
+    if (lead.fiVisits[visit]) {
+      throw new BadRequestError(`The ${FI_VISIT_LABELS[visit].toLowerCase()} is already recorded.`);
+    }
+    if (options.occurredAt) {
+      const problem = occurredAtProblem(options.occurredAt, lead);
+      if (problem) throw new BadRequestError(problem);
+    }
+
+    const now = FieldValue.serverTimestamp();
+    const happened = options.occurredAt ?? now;
+    tx.update(ref, { [`fiVisits.${visit}`]: happened, updatedAt: now });
+    tx.set(ref.collection("logs").doc(), {
+      status: fiVisitLogStatus(visit),
+      note: options.note?.trim() || `${FI_VISIT_LABELS[visit]} done`,
+      updatedBy: user.id,
+      timestamp: now,
+      occurredAt: happened,
     });
   });
 
@@ -389,6 +497,8 @@ export async function getLeadTimeline(leadId: string): Promise<LeadLog[]> {
       note: data.note,
       updatedBy: data.updatedBy,
       timestamp: data.timestamp?.toDate?.().toISOString?.() ?? data.timestamp,
+      // Entries from before dates could be entered happened when recorded.
+      occurredAt: toIso(data.occurredAt) ?? data.timestamp?.toDate?.().toISOString?.() ?? data.timestamp,
     };
   });
 }

@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import type { Lead, LeadLog, LoanProduct, PaginatedResult } from "@/types";
+import type { FiVisit, Lead, LeadLog, LeadRemark, LoanProduct, PaginatedResult } from "@/types";
 import { DASHBOARD_STATS_KEY } from "@/hooks/use-dashboard";
 
 export interface LeadFiltersInput {
@@ -95,6 +95,10 @@ export function useUpdateLeadStatus(leadId: string) {
       note?: string;
       /** Lender commission as a percent; required for DISBURSED. */
       commissionRate?: number;
+      /** Rupees; required for FINAL_SANCTION. */
+      sanctionedAmount?: number;
+      /** ISO timestamp of when the move actually happened. */
+      occurredAt?: string;
     }) =>
       api.patch<{ lead: Lead }>(`/api/leads/${leadId}/status`, input),
     onSuccess: () => {
@@ -104,6 +108,37 @@ export function useUpdateLeadStatus(leadId: string) {
       qc.invalidateQueries({ queryKey: ["payouts"] });
       qc.invalidateQueries({ queryKey: DASHBOARD_STATS_KEY });
     },
+  });
+}
+
+/** Records an unsecured lead's residential or office FI visit. */
+export function useRecordFiVisit(leadId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { visit: FiVisit; occurredAt?: string; note?: string }) =>
+      api.post<{ lead: Lead }>(`/api/leads/${leadId}/fi-visits`, input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["lead", leadId] });
+      qc.invalidateQueries({ queryKey: ["lead-timeline", leadId] });
+    },
+  });
+}
+
+/** Admin-only remarks on the lead's timeline sections. */
+export function useLeadRemarks(leadId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["lead-remarks", leadId],
+    queryFn: () => api.get<{ remarks: LeadRemark[] }>(`/api/leads/${leadId}/remarks`),
+    enabled: !!leadId && enabled,
+  });
+}
+
+export function useAddLeadRemark(leadId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { section: string; text: string }) =>
+      api.post<{ remark: LeadRemark }>(`/api/leads/${leadId}/remarks`, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["lead-remarks", leadId] }),
   });
 }
 
