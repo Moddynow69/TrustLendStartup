@@ -65,12 +65,26 @@ export const commissionPercentSchema = z
   .gt(0, "Commission rate must be greater than 0%")
   .max(100, "Commission rate can't exceed 100%");
 
+/** Sanctioned amount in rupees, entered at Final Sanction. */
+export const sanctionedAmountSchema = z
+  .number()
+  .positive("Sanctioned amount must be greater than zero")
+  .max(1e12, "Sanctioned amount is too large");
+
+/** When a stage or FI visit actually happened (ISO 8601); defaults to now. */
+export const occurredAtSchema = z
+  .string()
+  .datetime({ offset: true, message: "Enter a valid date and time" })
+  .optional();
+
 export const leadStatusUpdateSchema = z
   .object({
     status: z.string().min(1),
     rejectionReason: z.string().optional(),
-    note: z.string().optional(),
+    note: z.string().max(1000).optional(),
     commissionRate: commissionPercentSchema.optional(),
+    sanctionedAmount: sanctionedAmountSchema.optional(),
+    occurredAt: occurredAtSchema,
   })
   .refine((data) => data.status !== "REJECTED" || !!data.rejectionReason?.trim(), {
     message: "rejectionReason is required when status is REJECTED",
@@ -80,6 +94,17 @@ export const leadStatusUpdateSchema = z
     message: "commissionRate is required when status is DISBURSED",
     path: ["commissionRate"],
   });
+
+export const fiVisitSchema = z.object({
+  visit: z.enum(["RESIDENTIAL", "OFFICE"]),
+  occurredAt: occurredAtSchema,
+  note: z.string().max(1000).optional(),
+});
+
+export const leadRemarkSchema = z.object({
+  section: z.string().min(1).max(40),
+  text: z.string().trim().min(1, "Write a remark").max(1000, "Keep remarks under 1000 characters"),
+});
 
 export const reassignLeadSchema = z.object({
   assignedTo: z.string().min(1, "Choose who to assign the lead to"),

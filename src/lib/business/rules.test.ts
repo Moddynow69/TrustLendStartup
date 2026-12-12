@@ -12,14 +12,14 @@ import { calculatePayout, resolveAdminShare } from "@/lib/business/payout-plans"
 
 describe("stage flow", () => {
   it("moves one stage at a time, with Rejected allowed from any active stage", () => {
-    expect(getNextValidStatuses("SECURED", "CREDIT")).toEqual(["SANCTION", "REJECTED"]);
-    expect(isValidTransition("SECURED", "BANK_SUBMITTED", "CREDIT")).toBe(false);
-    expect(isValidTransition("UNSECURED", "FI", "LOGIN")).toBe(false);
+    expect(getNextValidStatuses("SECURED", "CREDIT")).toEqual(["SOFT_SANCTION", "REJECTED"]);
+    expect(isValidTransition("SECURED", "BANK_SUBMITTED", "TECHNICAL")).toBe(false);
+    expect(isValidTransition("UNSECURED", "UNDERWRITING", "FI")).toBe(false);
     expect(getNextValidStatuses("SECURED", "DISBURSED")).toEqual([]);
   });
 
-  it("finds how far a rejected lead got", () => {
-    expect(furthestStageReached("SECURED", ["VERIFICATION_GREEN", "TECHNICAL", "CREDIT", "REJECTED"])).toBe(2);
+  it("finds the stage a rejected lead had reached", () => {
+    expect(furthestStageReached("SECURED", ["VERIFICATION_GREEN", "CREDIT", "SOFT_SANCTION", "REJECTED"])).toBe(2);
     expect(furthestStageReached("SECURED", ["VERIFICATION_GREEN", "REJECTED"])).toBe(0);
     expect(furthestStageReached("SECURED", ["VERIFICATION_YELLOW"])).toBe(-1);
   });

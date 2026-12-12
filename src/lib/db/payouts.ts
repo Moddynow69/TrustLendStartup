@@ -130,7 +130,8 @@ export async function createPayoutForLead(leadId: string, commissionRate: number
       leadId,
       createdBy: lead.createdBy,
       payeeId,
-      amount: lead.amount,
+      // Sanctioned amount; leads disbursed before it was recorded use the loan amount.
+      amount: typeof lead.sanctionedAmount === "number" ? lead.sanctionedAmount : lead.amount,
       commissionRate,
       adminShare,
     });

@@ -1,38 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { clsx } from "clsx";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/form";
+import { OccurredAtField, localInputToIso, occurredAtInputProblem, toLocalInput } from "@/components/leads/occurred-at-field";
 import { useUpdateLeadStatus } from "@/hooks/use-leads";
-import { getNextValidStatuses, STATUS_LABELS } from "@/lib/business/status-flow";
+import { getNextValidStatuses, missingForTransition, STATUS_LABELS } from "@/lib/business/status-flow";
 import { calculatePayout, PAYOUT_PLANS } from "@/lib/business/payout-plans";
 import { ApiClientError } from "@/lib/api-client";
-import type { CaseType, LeadStatus, PayoutPlan } from "@/types";
-import { clsx } from "clsx";
+import type { Lead, LeadStatus } from "@/types";
 
-export function StatusUpdateModal({
-  leadId,
-  caseType,
-  currentStatus,
-  amount,
-  selectedPlan,
-  open,
-  onClose,
-}: {
-  leadId: string;
-  caseType: CaseType;
-  currentStatus: LeadStatus;
-  amount: number;
-  selectedPlan: PayoutPlan;
-  open: boolean;
-  onClose: () => void;
-}) {
-  const nextOptions = getNextValidStatuses(caseType, currentStatus);
+const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+
+export function StatusUpdateModal({ lead, open, onClose }: { lead: Lead; open: boolean; onClose: () => void }) {
+  const nextOptions = getNextValidStatuses(lead.caseType, lead.status);
   const [selected, setSelected] = useState<LeadStatus | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [commissionInput, setCommissionInput] = useState("");
+  const [sanctionedInput, setSanctionedInput] = useState("");
+  const [when, setWhen] = useState("");
+  // Only send a date the user actually chose: the default ("now", to the
+  // minute) can fall a few seconds before the current stage began.
+  const [whenTouched, setWhenTouched] = useState(false);
+  const mutation = useUpdateLeadStatus(lead.id);
+
+  useEffect(() => {
+    if (open) setWhen(toLocalInput(new Date()));
+  }, [open]);
 
   // Clear the form whenever the window closes (Cancel, X, Escape, backdrop
   // or after saving), so reopening it never shows abandoned input.
@@ -40,34 +37,60 @@ export function StatusUpdateModal({
     setSelected(null);
     setRejectionReason("");
     setCommissionInput("");
+    setSanctionedInput("");
+    setWhenTouched(false);
     onClose();
   }
-  const mutation = useUpdateLeadStatus(leadId);
 
   const isRejectSelected = selected === "REJECTED";
   const isDisburseSelected = selected === "DISBURSED";
+  const needsSanctioned =
+    selected === "FINAL_SANCTION" || (isDisburseSelected && lead.sanctionedAmount == null);
 
+  const sanctioned = Number(sanctionedInput);
+  const sanctionedValid = sanctionedInput.trim() !== "" && Number.isFinite(sanctioned) && sanctioned > 0;
   const commissionPct = Number(commissionInput);
   const commissionValid =
     commissionInput.trim() !== "" && Number.isFinite(commissionPct) && commissionPct > 0 && commissionPct <= 100;
-  // The PERSONALIZED split depends on the creator's profile, which only the
-  // server resolves, so the preview shows the DSA share for fixed plans only.
+
+  // Payouts are calculated on the sanctioned amount.
+  const payoutBase = lead.sanctionedAmount ?? (sanctionedValid ? sanctioned : null);
+  // The PERSONALIZED split depends on the payee's profile, which only the
+  // server resolves, so the preview shows the partner share for fixed plans only.
   const preview =
-    commissionValid && selectedPlan !== "PERSONALIZED"
-      ? calculatePayout(amount, commissionPct / 100, PAYOUT_PLANS[selectedPlan].rate)
+    commissionValid && payoutBase != null && lead.selectedPlan !== "PERSONALIZED"
+      ? calculatePayout(payoutBase, commissionPct / 100, PAYOUT_PLANS[lead.selectedPlan].rate)
       : null;
-  const commissionAmount = commissionValid ? calculatePayout(amount, commissionPct / 100, 0).commissionAmount : null;
+  const commissionAmount =
+    commissionValid && payoutBase != null ? calculatePayout(payoutBase, commissionPct / 100, 0).commissionAmount : null;
+
+  // FI visits (and anything else the server would refuse) block moving on.
+  const blocked = selected
+    ? missingForTransition(lead, selected, {
+        sanctionedAmount: needsSanctioned ? (sanctionedValid ? sanctioned : undefined) : undefined,
+        commissionRate: isDisburseSelected ? (commissionValid ? commissionPct : undefined) : undefined,
+      })
+    : null;
+  const fiBlocked = selected && selected !== "REJECTED" && blocked?.startsWith("Record the") ? blocked : null;
+  const whenProblem = whenTouched ? occurredAtInputProblem(when, lead.stageEnteredAt ?? lead.createdAt) : null;
+
+  const canSubmit =
+    !!selected &&
+    !fiBlocked &&
+    !whenProblem &&
+    (!isRejectSelected || !!rejectionReason.trim()) &&
+    (!needsSanctioned || sanctionedValid) &&
+    (!isDisburseSelected || commissionValid);
 
   async function handleSubmit() {
-    if (!selected) return;
-    if (isRejectSelected && !rejectionReason.trim()) return;
-    if (isDisburseSelected && !commissionValid) return;
-
+    if (!selected || !canSubmit) return;
     try {
       await mutation.mutateAsync({
         status: selected,
         rejectionReason: isRejectSelected ? rejectionReason : undefined,
         commissionRate: isDisburseSelected ? commissionPct : undefined,
+        sanctionedAmount: needsSanctioned ? sanctioned : undefined,
+        occurredAt: whenTouched ? localInputToIso(when) ?? undefined : undefined,
       });
       toast.success(`Lead moved to ${STATUS_LABELS[selected] ?? selected}`);
       close();
@@ -80,7 +103,7 @@ export function StatusUpdateModal({
     return (
       <Modal open={open} onClose={close} title="Update status">
         <p className="text-sm text-ink-500">
-          This lead is at a terminal stage ({STATUS_LABELS[currentStatus] ?? currentStatus}) and cannot move further.
+          This lead is at a terminal stage ({STATUS_LABELS[lead.status] ?? lead.status}) and cannot move further.
         </p>
       </Modal>
     );
@@ -90,7 +113,7 @@ export function StatusUpdateModal({
     <Modal open={open} onClose={close} title="Update status">
       <div className="space-y-3">
         <p className="text-xs uppercase tracking-wide text-ink-400">
-          Current: {STATUS_LABELS[currentStatus] ?? currentStatus}
+          Current: {STATUS_LABELS[lead.status] ?? lead.status}
         </p>
         {nextOptions.map((opt) => (
           <button
@@ -110,6 +133,8 @@ export function StatusUpdateModal({
           </button>
         ))}
 
+        {fiBlocked && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{fiBlocked}</p>}
+
         {isRejectSelected && (
           <textarea
             value={rejectionReason}
@@ -120,10 +145,33 @@ export function StatusUpdateModal({
           />
         )}
 
+        {needsSanctioned && (
+          <Input
+            label="Sanctioned amount (₹)"
+            type="number"
+            min="1"
+            step="1"
+            placeholder={`Loan amount: ${lead.amount.toLocaleString("en-IN")}`}
+            value={sanctionedInput}
+            onChange={(e) => setSanctionedInput(e.target.value)}
+            hint={
+              isDisburseSelected
+                ? "This lead reached Final Sanction before the sanctioned amount was recorded. Payouts are calculated on it."
+                : "The amount the lender sanctioned. Payouts are calculated on it."
+            }
+            error={sanctionedInput.trim() !== "" && !sanctionedValid ? "Enter an amount greater than zero." : undefined}
+          />
+        )}
+
         {isDisburseSelected && (
           <div className="space-y-2">
+            {lead.sanctionedAmount != null && (
+              <p className="text-sm text-ink-500">
+                Sanctioned amount: <span className="font-medium text-ink-900">{rupees(lead.sanctionedAmount)}</span>
+              </p>
+            )}
             <Input
-              label="Lender commission (% of loan amount)"
+              label="Lender commission (% of sanctioned amount)"
               type="number"
               min="0"
               max="100"
@@ -141,22 +189,31 @@ export function StatusUpdateModal({
               <dl className="space-y-1 rounded-lg bg-ink-50 px-3 py-2 text-sm">
                 <div className="flex justify-between">
                   <dt className="text-ink-500">Commission</dt>
-                  <dd className="font-medium text-ink-900">₹{commissionAmount.toLocaleString("en-IN")}</dd>
+                  <dd className="font-medium text-ink-900">{rupees(commissionAmount)}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-ink-500">
                     Partner payout
-                    {preview ? ` (${Math.round(preview.payoutRate * 100)}%, ${selectedPlan} plan)` : ""}
+                    {preview ? ` (${Math.round(preview.payoutRate * 100)}%, ${lead.selectedPlan} plan)` : ""}
                   </dt>
                   <dd className="font-medium text-ink-900">
-                    {preview
-                      ? `₹${preview.payoutAmount.toLocaleString("en-IN")}`
-                      : "Split by creator's personalized rate"}
+                    {preview ? rupees(preview.payoutAmount) : "Split by the partner's personalized rate"}
                   </dd>
                 </div>
               </dl>
             )}
           </div>
+        )}
+
+        {selected && !fiBlocked && (
+          <OccurredAtField
+            value={when}
+            onChange={(v) => {
+              setWhen(v);
+              setWhenTouched(true);
+            }}
+            earliest={lead.stageEnteredAt ?? lead.createdAt}
+          />
         )}
       </div>
 
@@ -168,11 +225,7 @@ export function StatusUpdateModal({
           variant={isRejectSelected ? "danger" : "primary"}
           onClick={handleSubmit}
           loading={mutation.isPending}
-          disabled={
-            !selected ||
-            (isRejectSelected && !rejectionReason.trim()) ||
-            (isDisburseSelected && !commissionValid)
-          }
+          disabled={!canSubmit}
         >
           Confirm
         </Button>

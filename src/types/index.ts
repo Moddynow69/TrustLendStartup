@@ -29,22 +29,33 @@ export interface LoanProduct {
 
 export type SecuredStatus =
   | "BANK_SUBMITTED"
-  | "TECHNICAL"
   | "CREDIT"
-  | "SANCTION"
+  | "SOFT_SANCTION"
+  | "TECHNICAL"
+  | "LEGAL"
+  | "FINAL_SANCTION"
   | "DISBURSED"
   | "REJECTED";
 
 export type UnsecuredStatus =
-  | "JVR"
-  | "LOGIN"
-  | "FI"
+  | "BANK_SUBMITTED"
   | "CREDIT"
-  | "SANCTION"
+  | "FI"
+  | "UNDERWRITING"
+  | "FINAL_SANCTION"
   | "DISBURSED"
   | "REJECTED";
 
-export type LeadStatus = SecuredStatus | UnsecuredStatus | "LEAD_SUBMITTED";
+/** Stages from the previous flows; see LEGACY_STATUS_MAP in status-flow.ts. */
+export type LegacyStatus = "JVR" | "LOGIN" | "SANCTION";
+
+export type LeadStatus = SecuredStatus | UnsecuredStatus | LegacyStatus | "LEAD_SUBMITTED";
+
+/** The two field visits of an unsecured lead's FI stage. */
+export type FiVisit = "RESIDENTIAL" | "OFFICE";
+
+/** When each FI visit took place (ISO timestamp), or null if not yet recorded. */
+export type FiVisits = Record<FiVisit, string | null>;
 
 export type PayoutStatus = "PENDING" | "APPROVED" | "PAID" | "HOLD";
 
@@ -85,6 +96,12 @@ export interface Lead {
   verifiedBy: string | null;
   /** Payout rate plan chosen at lead creation; fixed once submitted. */
   selectedPlan: PayoutPlan;
+  /** Entered at Final Sanction; payouts are calculated on it. */
+  sanctionedAmount: number | null;
+  /** Unsecured leads' FI stage. */
+  fiVisits: FiVisits;
+  /** When the lead entered its current stage (as entered by the user). */
+  stageEnteredAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -94,7 +111,21 @@ export interface LeadLog {
   status: string;
   note: string;
   updatedBy: string;
+  /** When the entry was recorded. */
   timestamp: string;
+  /** When it actually happened, as entered by the user; defaults to `timestamp`. */
+  occurredAt: string;
+}
+
+/** An Admin-only remark on one section of a lead's timeline. */
+export interface LeadRemark {
+  id: string;
+  /** A stage, or "LEAD_SUBMITTED" / "VERIFICATION" / "REJECTED". */
+  section: string;
+  text: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
 }
 
 /**

@@ -21,6 +21,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       note: body.note,
       // Collected as a percent; stored as a 0-1 decimal like every other rate.
       commissionRate: body.commissionRate != null ? body.commissionRate / 100 : undefined,
+      sanctionedAmount: body.sanctionedAmount,
+      occurredAt: body.occurredAt ? new Date(body.occurredAt) : undefined,
     });
 
     return NextResponse.json({ lead });
