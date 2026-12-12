@@ -51,9 +51,10 @@ export const PERSONALIZED_PLAN = {
   termsUrl: "/terms/personalized",
 };
 
-/** Plans a partner can choose for a new secured lead. */
-export type SelectablePlan = Exclude<PayoutPlan, "90-10">;
-export const SELECTABLE_PLANS: SelectablePlan[] = ["50-50", "70-30", "PERSONALIZED"];
+/** Plans a partner can choose for a new secured lead. Personalized cases
+ * are added as confirmations instead (lib/business/lead-kinds.ts). */
+export type SelectablePlan = "50-50" | "70-30";
+export const SELECTABLE_PLANS: SelectablePlan[] = ["50-50", "70-30"];
 
 /** Every plan a lead can have (including retired ones), e.g. for terms pages. */
 export const ALL_PAYOUT_PLANS: PayoutPlan[] = ["50-50", "70-30", "90-10", "PERSONALIZED"];

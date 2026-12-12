@@ -3,6 +3,7 @@ import { requireUser, AuthError } from "@/lib/auth/session";
 import { createLeadSchema, leadListQuerySchema } from "@/lib/validations/leads";
 import { caseTypeFor, shortLoanLabel } from "@/lib/business/loan-products";
 import { canCreateLead } from "@/lib/business/permissions";
+import { planForNewCase } from "@/lib/business/lead-kinds";
 import { createLead, listLeads } from "@/lib/db/leads";
 import { handleApiError, BadRequestError } from "@/lib/api-response";
 
@@ -37,19 +38,22 @@ export async function POST(req: NextRequest) {
 
     // The loan type sets the case type (only "Other" uses the chosen one),
     // and the list label is generated, so they can't disagree.
-    const { caseType: chosenCaseType, selectedPlan, ...rest } = body;
+    const { caseType: chosenCaseType, selectedPlan, bank, kind, ...rest } = body;
     const caseType = caseTypeFor(body.loan, chosenCaseType);
-    // Plans apply to secured leads only; unsecured leads pay a flat rate.
-    const plan = caseType === "SECURED" ? (selectedPlan ?? null) : null;
+    // Confirmations are Personalized; normal secured leads use their chosen
+    // plan; unsecured leads pay a flat rate (lib/business/lead-kinds.ts).
+    const plan = planForNewCase(kind, caseType, selectedPlan);
 
-    if (plan === "PERSONALIZED" && user.personalizedPayoutRate == null) {
+    if (kind === "CONFIRMATION" && user.personalizedPayoutRate == null) {
       throw new BadRequestError(
-        "No personalized payout rate has been set for your account. Ask an admin to configure one, or choose a different plan."
+        "Confirmations use your Personalized rate, and an admin hasn't set one for your account yet. Ask an admin to set it."
       );
     }
 
     const lead = await createLead({
       ...rest,
+      kind,
+      bank: bank ?? null,
       selectedPlan: plan,
       caseType,
       productType: shortLoanLabel(body.loan),

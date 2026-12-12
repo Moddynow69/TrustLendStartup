@@ -4,7 +4,7 @@ import { Filter } from "firebase-admin/firestore";
 import { canUpdateCaseStatus, canViewAllLeads, type Actor } from "@/lib/business/permissions";
 import { normalizeRole } from "@/lib/business/roles";
 import { AuthError } from "@/lib/auth/session";
-import type { FiVisit, Lead, LeadLog, LeadStatus, LoanProduct, UserProfile, VerificationStatus, CaseType, PayoutPlan } from "@/types";
+import type { FiVisit, Lead, LeadKind, LeadLog, LeadStatus, LoanProduct, UserProfile, VerificationStatus, CaseType, PayoutPlan } from "@/types";
 import { NotFoundError, BadRequestError } from "@/lib/api-response";
 import {
   currentStage,
@@ -32,7 +32,7 @@ function serializeLead(id: string, data: FirebaseFirestore.DocumentData): Lead {
     loan: data.loan ?? null,
     kind: data.kind === "CONFIRMATION" ? "CONFIRMATION" : "LEAD",
     amount: data.amount,
-    bank: data.bank,
+    bank: data.bank || null,
     caseType: data.caseType,
     verificationStatus: data.verificationStatus ?? null,
     status: data.status,
@@ -58,7 +58,8 @@ export async function createLead(input: {
   productType: string;
   loan: LoanProduct;
   amount: number;
-  bank: string;
+  bank: string | null;
+  kind: LeadKind;
   caseType: CaseType;
   createdBy: string;
   /** null for unsecured leads. */
@@ -72,8 +73,6 @@ export async function createLead(input: {
   batch.set(ref, {
     ...input,
     assignedTo: input.createdBy,
-    // Confirmation cases arrive in Phase 4; every lead created now is a normal lead.
-    kind: "LEAD",
     sanctionedAmount: null,
     fiVisits: EMPTY_FI_VISITS,
     stageEnteredAt: null,
@@ -214,6 +213,12 @@ export async function setVerificationStatus(
     // GREEN unlocks the case-type flow; the lead's status advances to that
     // flow's first stage (Section 5.1).
     if (verificationStatus === "GREEN" && lead.status === "LEAD_SUBMITTED") {
+      // Green moves the lead to Bank Submission, so the bank must be known.
+      if (!lead.bank) {
+        throw new BadRequestError(
+          "Choose this lead's bank, NBFC or ARC before marking it Green: Green moves it to Bank Submission."
+        );
+      }
       updates.status = getInitialStatus(lead.caseType);
       updates.stageEnteredAt = now;
     }
@@ -404,6 +409,39 @@ export async function recordFiVisit(
       updatedBy: user.id,
       timestamp: now,
       occurredAt: happened,
+    });
+  });
+
+  const updatedSnap = await ref.get();
+  return serializeLead(updatedSnap.id, updatedSnap.data()!);
+}
+
+/**
+ * Sets or changes a lead's bank / NBFC / ARC (Admin and Operations: on a
+ * normal lead the LB team chooses it). Refused once the lead is closed.
+ */
+export async function setLeadBank(leadId: string, bank: string, updatedBy: string): Promise<Lead> {
+  const ref = adminDb.collection(COLLECTIONS.leads).doc(leadId);
+
+  await adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new NotFoundError("Lead not found");
+    const lead = serializeLead(snap.id, snap.data()!);
+    if (isTerminalStatus(lead.status)) {
+      throw new BadRequestError(
+        `This lead is closed (${STATUS_LABELS[lead.status] ?? lead.status}), so its bank can't be changed.`
+      );
+    }
+    if (lead.bank === bank) return;
+
+    const now = FieldValue.serverTimestamp();
+    tx.update(ref, { bank, updatedAt: now });
+    tx.set(ref.collection("logs").doc(), {
+      status: "BANK_SET",
+      note: lead.bank ? `Bank changed from ${lead.bank} to ${bank}` : `Bank set to ${bank}`,
+      updatedBy,
+      timestamp: now,
+      occurredAt: now,
     });
   });
 

@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { FileText, CheckCircle2, Wallet, AlertCircle, XCircle } from "lucide-react";
 import { Topbar } from "@/components/layout/topbar";
+import { AddCaseButtons } from "@/components/leads/add-case-buttons";
+import { LeadKindTag } from "@/components/leads/lead-kind-tag";
 import { DashboardCard } from "@/components/dashboard/dashboard-card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { CardSkeleton } from "@/components/ui/skeleton";
@@ -25,7 +27,14 @@ export default function DashboardPage() {
   const recent = leadsData?.items ?? [];
 
   const columns: Column<Lead>[] = [
-    { header: "Customer", accessor: (l) => <span className="font-medium text-ink-900">{l.customerName}</span> },
+    {
+      header: "Customer",
+      accessor: (l) => (
+        <span className="font-medium text-ink-900">
+          {l.customerName} <LeadKindTag kind={l.kind} />
+        </span>
+      ),
+    },
     { header: "Case type", accessor: (l) => l.caseType },
     { header: "Verification", accessor: (l) => <VerificationBadge status={l.verificationStatus} /> },
     { header: "Status", accessor: (l) => <LeadStatusBadge status={l.status} /> },
@@ -35,7 +44,7 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <Topbar title={`Welcome back, ${user?.name?.split(" ")[0] ?? ""}`} />
+      <Topbar title={`Welcome back, ${user?.name?.split(" ")[0] ?? ""}`} actions={<AddCaseButtons />} />
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {statsLoading || !stats ? (

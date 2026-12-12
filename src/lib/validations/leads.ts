@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isRegisteredLender } from "@/lib/lenders";
 import { caseTypeFor, validateLoanProduct } from "@/lib/business/loan-products";
+import { newCaseProblem } from "@/lib/business/lead-kinds";
 
 /** A loan product from the catalog (lib/business/loan-products.ts). */
 export const loanProductSchema = z.object({
@@ -23,25 +24,52 @@ function refineLoan(data: { loan: z.infer<typeof loanProductSchema>; caseType?: 
 
 export const createLeadSchema = z
   .object({
-  customerName: z.string().min(2, "Customer name is required"),
-  loan: loanProductSchema,
-  amount: z.number().positive("Amount must be greater than zero"),
-  bank: z
-    .string()
-    .min(2, "Bank is required")
-    .refine(isRegisteredLender, "Select a bank, NBFC or ARC from the list"),
-  /** Only used for "Other" loans; HL/LAP/PL/BL set the case type themselves. */
-  caseType: z.enum(["SECURED", "UNSECURED"]).optional(),
-  /** Secured leads only (90-10 is retired); unsecured leads pay a flat rate. */
-  selectedPlan: z.enum(["50-50", "70-30", "PERSONALIZED"]).optional(),
+    /** LEAD (worked by the LB team) or CONFIRMATION (managed by the partner). */
+    kind: z.enum(["LEAD", "CONFIRMATION"]).default("LEAD"),
+    customerName: z.string().min(2, "Customer name is required"),
+    loan: loanProductSchema,
+    amount: z.number().positive("Amount must be greater than zero"),
+    /** Optional on a normal lead (the LB team picks it); required on a confirmation. */
+    bank: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v ? v : undefined))
+      .refine((v) => v === undefined || isRegisteredLender(v), "Select a bank, NBFC or ARC from the list"),
+    /** Only used for "Other" loans; HL/LAP/PL/BL set the case type themselves. */
+    caseType: z.enum(["SECURED", "UNSECURED"]).optional(),
+    /** Normal secured leads only; confirmations are always Personalized. */
+    selectedPlan: z.enum(["50-50", "70-30"]).optional(),
   })
   .superRefine((data, ctx) => {
     refineLoan(data, ctx);
     if (validateLoanProduct(data.loan, data.caseType ?? null)) return;
-    if (caseTypeFor(data.loan, data.caseType) === "SECURED" && !data.selectedPlan) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Select a payout plan", path: ["selectedPlan"] });
+    const problem = newCaseProblem({
+      kind: data.kind,
+      caseType: caseTypeFor(data.loan, data.caseType),
+      selectedPlan: data.selectedPlan,
+      bank: data.bank,
+    });
+    if (problem) {
+      const path = /plan/i.test(problem) ? ["selectedPlan"] : /bank/i.test(problem) ? ["bank"] : ["loan"];
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem, path });
     }
   });
+
+/** Admin/Operations: choose or change a lead's bank / NBFC / ARC. */
+export const leadBankSchema = z.object({
+  bank: z.string().trim().min(2, "Choose a bank, NBFC or ARC").refine(isRegisteredLender, "Select a bank, NBFC or ARC from the list"),
+});
+
+/** Admin-only lead information. */
+export const leadAdminInfoSchema = z.object({
+  codeUsed: z
+    .string()
+    .trim()
+    .max(100, "Keep the code under 100 characters")
+    .transform((v) => (v ? v : null))
+    .nullable(),
+});
 
 /** Admin correction of lead data; the loan's case type rule is checked in the route. */
 export const adminLeadUpdateSchema = z

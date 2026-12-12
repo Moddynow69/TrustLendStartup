@@ -2,18 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
 import { Topbar } from "@/components/layout/topbar";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { VerificationBadge } from "@/components/leads/verification-badge";
 import { LeadStatusBadge } from "@/components/leads/status-badge";
 import { LeadFilterBar } from "@/components/leads/lead-filter-bar";
-import { AddLeadModal } from "@/components/leads/add-lead-modal";
+import { AddCaseButtons } from "@/components/leads/add-case-buttons";
+import { LeadKindTag } from "@/components/leads/lead-kind-tag";
 import { useLeads } from "@/hooks/use-leads";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useAuth } from "@/hooks/use-auth";
-import { canCreateLead } from "@/lib/business/permissions";
 import type { Lead } from "@/types";
 import { STATUS_FILTER_OPTIONS } from "@/lib/business/status-flow";
 import { format } from "date-fns";
@@ -22,7 +21,6 @@ import { format } from "date-fns";
 export default function LeadsPage() {
   const { user } = useAuth();
   const router = useRouter();
-  const [addOpen, setAddOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [verificationStatus, setVerificationStatus] = useState("");
   const [caseType, setCaseType] = useState("");
@@ -45,9 +43,16 @@ export default function LeadsPage() {
   });
 
   const columns: Column<Lead>[] = [
-    { header: "Customer", accessor: (l) => <span className="font-medium text-ink-900">{l.customerName}</span> },
+    {
+      header: "Customer",
+      accessor: (l) => (
+        <span className="font-medium text-ink-900">
+          {l.customerName} <LeadKindTag kind={l.kind} />
+        </span>
+      ),
+    },
     { header: "Product", accessor: (l) => l.productType },
-    { header: "Bank", accessor: (l) => l.bank },
+    { header: "Bank", accessor: (l) => l.bank ?? <span className="text-ink-300">Not chosen yet</span> },
     { header: "Case type", accessor: (l) => l.caseType },
     { header: "Verification", accessor: (l) => <VerificationBadge status={l.verificationStatus} /> },
     { header: "Status", accessor: (l) => <LeadStatusBadge status={l.status} /> },
@@ -59,14 +64,7 @@ export default function LeadsPage() {
     <div>
       <Topbar
         title="Leads"
-        actions={
-          user && canCreateLead(user.role) ? (
-            <Button onClick={() => setAddOpen(true)}>
-              <Plus className="h-4 w-4" />
-              Add lead
-            </Button>
-          ) : undefined
-        }
+        actions={<AddCaseButtons />}
       />
 
       <LeadFilterBar
@@ -124,7 +122,6 @@ export default function LeadsPage() {
         </div>
       )}
 
-      <AddLeadModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }
