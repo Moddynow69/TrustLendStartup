@@ -145,7 +145,7 @@ export function StatusUpdateModal({
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-ink-500">
-                    DSA/Partner payout
+                    Partner payout
                     {preview ? ` (${Math.round(preview.payoutRate * 100)}%, ${selectedPlan} plan)` : ""}
                   </dt>
                   <dd className="font-medium text-ink-900">

@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import { adminAuth, adminDb, COLLECTIONS } from "@/lib/firebase/admin";
 import type { Role, UserProfile } from "@/types";
+import { normalizeRole } from "@/lib/business/roles";
 
 export const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || "lb_session";
 const SESSION_EXPIRES_IN_MS =
@@ -58,13 +59,15 @@ export async function requireUser(req: NextRequest): Promise<UserProfile> {
 
   const data = snap.data()!;
   if (!data.isActive) throw new AuthError("Account has been disabled", 403);
+  const role = normalizeRole(data.role);
+  if (!role) throw new AuthError("This account's role isn't recognised. Ask an admin to fix it.", 403);
 
   return {
     id: snap.id,
     name: data.name,
     email: data.email,
     username: data.username ?? null,
-    role: data.role,
+    role,
     isActive: data.isActive,
     createdAt: data.createdAt?.toDate?.().toISOString?.() ?? data.createdAt,
     createdBy: data.createdBy ?? null,
@@ -90,12 +93,14 @@ export async function getServerUser(): Promise<UserProfile | null> {
     const snap = await adminDb.collection(COLLECTIONS.users).doc(decoded.uid).get();
     if (!snap.exists) return null;
     const data = snap.data()!;
+    const role = normalizeRole(data.role);
+    if (!role) return null;
     return {
       id: snap.id,
       name: data.name,
       email: data.email,
       username: data.username ?? null,
-      role: data.role,
+      role,
       isActive: data.isActive,
       createdAt: data.createdAt?.toDate?.().toISOString?.() ?? data.createdAt,
       createdBy: data.createdBy ?? null,

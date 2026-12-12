@@ -1,6 +1,6 @@
 # Loan Bandhu
 
-CRM and payout tracking platform for loan agents (DSA), partners, operations, and admins.
+CRM and payout tracking platform for loan partners, operations, and admins.
 
 ## Stack
 
@@ -51,13 +51,13 @@ firestore.indexes.json       Composite indexes required by the filter queries
 4. Deploy Firestore rules/indexes: `firebase deploy --only firestore`
 5. Bootstrap your first Admin account directly via the Firebase Console (Authentication tab → Add user), then manually add the matching Firestore doc at `users/{uid}` with `role: "ADMIN"`, `isActive: true`. Every other account is provisioned from the app afterward via `/admin/users`.
 
-   Alternatively, run `npm run seed:users` to create a starter Admin (`admin` / `ADMINLOCK`) and DSA (`dsa` / `JustDoIt`) account in one shot — see `scripts/seed-users.js`. It reads `.env.local` directly and is safe to re-run (it updates the account if it already exists instead of failing).
+   Alternatively, run `npm run seed:users` to create a starter Admin (`admin` / `ADMINLOCK`) and Partner (`dsa` / `JustDoIt`) account in one shot — see `scripts/seed-users.js`. It reads `.env.local` directly and is safe to re-run (it updates the account if it already exists instead of failing).
 
    > **Note:** those two seed passwords don't satisfy the app's own password policy (letter + number, enforced only when an admin creates an account or resets a password in the app), because the seed script talks to Firebase Auth directly and Firebase itself only requires 6+ characters. They'll work fine for logging in, but if you later reset either password *through the app's admin UI*, you'll need one that includes a number.
 
 6. `npm run dev`
 
-> **Upgrading an existing database:** payouts now carry a denormalized `createdBy` (the lead creator) so DSA/PARTNER payout lists can query it directly. Deploy the updated indexes (`firebase deploy --only firestore:indexes`), then run `npm run backfill:payouts` once so older payouts get the field. It's safe to re-run.
+> **Upgrading an existing database:** payouts now carry a denormalized `createdBy` (the lead creator) so partner payout lists can query it directly. Deploy the updated indexes (`firebase deploy --only firestore:indexes`), then run `npm run backfill:payouts` once so older payouts get the field. It's safe to re-run.
 
 ### Troubleshooting: "Failed to parse private key... Invalid PEM formatted message"
 
@@ -84,14 +84,18 @@ Every subsequent API request is authenticated by verifying that session cookie s
 
 - A lead cannot enter the Secured/Unsecured stage flow until `verificationStatus` is `GREEN` (`lib/business/status-flow.ts` + the `/status` route).
 - Stage transitions are validated against a strict ordered array per `caseType` — skipping or reversing a stage is rejected with a 400. `REJECTED` is reachable from any non-terminal stage and always requires `rejectionReason`.
-- A payout is only ever created when a lead's status becomes `DISBURSED`, in the same Firestore transaction as the status change. The admin must enter the lender's commission (% of the loan amount) to disburse; the lead's plan splits that commission, and the payout records the DSA/PARTNER's share (`calculatePayout` in `lib/business/payout-plans.ts`):
+- A payout is only ever created when a lead's status becomes `DISBURSED`, in the same Firestore transaction as the status change. The admin must enter the lender's commission (% of the loan amount) to disburse; the lead's plan splits that commission, and the payout records the partner's share (`calculatePayout` in `lib/business/payout-plans.ts`):
   - `commissionAmount = amount × commissionRate`
   - `payoutRate = 1 − adminShare` (e.g. 0.3 on the 70-30 plan)
   - `payoutAmount = commissionAmount × payoutRate`
-- Every lead is created with a **payout rate plan** (`lib/business/payout-plans.ts`): `50-50`, `70-30`, `90-10`, or `PERSONALIZED`. The plan rate is the admin's share of the commission, reflecting how much processing work the admin takes on; the DSA/PARTNER gets the rest. `PERSONALIZED` resolves at disbursal time from the `personalizedPayoutRate` (also an admin share) of the lead's assignee, which only an admin can set (`/admin/users` → Manage user). A lead's plan is fixed once submitted; each plan option links out to its own terms page at `/terms/<plan>`.
-- Role checks (`lib/business/permissions.ts`) gate every mutating endpoint: only OPERATIONS/ADMIN can set verification status; only ADMIN can progress case-type stages, process payouts, or manage users; DSA/PARTNER can only see their own leads and payouts.
-- **Lead ownership:** a new lead is assigned to its creator. Only an ADMIN can reassign it (`PATCH /api/leads/[id]/assignee`), and only to an active DSA/PARTNER while the lead is still open; on the `PERSONALIZED` plan the new assignee must have a personalized rate. DSA/PARTNER see leads they created **or** are assigned to. When a lead is disbursed, its **current assignee** is paid (`payeeId` on the payout) and sees the payout; the creator, if different, does not.
-- **Payout visibility:** DSA/PARTNER see payouts paid to them; OPERATIONS can view all payouts read-only; only ADMIN can change a payout's status.
+- Every lead is created with a **payout rate plan** (`lib/business/payout-plans.ts`): `50-50`, `70-30`, `90-10`, or `PERSONALIZED`. The plan rate is the admin's share of the commission, reflecting how much processing work the admin takes on; the partner gets the rest. `PERSONALIZED` resolves at disbursal time from the `personalizedPayoutRate` (also an admin share) of the lead's assignee, which only an admin can set (`/admin/users` → Manage user). A lead's plan is fixed once submitted; each plan option links out to its own terms page at `/terms/<plan>`.
+- **Roles** (`lib/business/roles.ts`, `lib/business/permissions.ts`, unit-tested):
+  - **Admin:** adds admins, operations and partners; manages leads and payouts.
+  - **Operations:** manages leads only: verification and stage updates on every lead. No access to payouts.
+  - **Partner:** adds leads, sees leads they created or are assigned to, and the payouts paid to them. A partner can also move the stages of their own **confirmation** cases (`lead.kind === "CONFIRMATION"`).
+  - The old **DSA** role was merged into Partner. Accounts still stored as `DSA` are read as Partner everywhere (`normalizeRole`); `npm run migrate:roles` rewrites them in Firestore (dry run by default, `-- --apply` to write).
+- **Lead ownership:** a new lead is assigned to its creator. Only an ADMIN can reassign it (`PATCH /api/leads/[id]/assignee`), and only to an active partner while the lead is still open; on the `PERSONALIZED` plan the new assignee must have a personalized rate. Partners see leads they created **or** are assigned to. When a lead is disbursed, its **current assignee** is paid (`payeeId` on the payout) and sees the payout; the creator, if different, does not.
+- **Payout visibility:** partners see payouts paid to them; only ADMIN sees all payouts and changes their status. Operations have no access to payouts.
 
 ## Lead documents and comments
 
@@ -99,7 +103,7 @@ Customer documents (PAN, address proof, bank statements, income proof, property 
 
 - **Upload:** `POST /api/leads/{id}/documents` checks access, type (PDF/JPG/PNG) and size (10 MB) and returns a one-time upload link; the browser uploads straight to Supabase, so files never pass through the server. The bucket itself also enforces the size limit and file types. `POST …/{docId}/complete` then checks the stored file's size, type and first bytes before saving it. Large phone photos are shrunk in the browser first (longer side 2000 px, JPEG) so the free storage lasts longer.
 - **View:** `GET …/{docId}/url` re-checks access, logs the view and returns a 5-minute read link.
-- **Who:** anyone who can see the lead (creator or assignee DSA/Partner, Operations, Admin) can view, upload and comment while it's open. DSA/Partner can delete their own uploads until the lead is Green; Admins can delete any; disbursed/rejected leads are read-only. Rules: `lib/business/documents.ts` (unit-tested).
+- **Who:** anyone who can see the lead (creator or assignee partner, Operations, Admin) can view, upload and comment while it's open. Partners can delete their own uploads until the lead is Green; Admins can delete any; disbursed/rejected leads are read-only. Rules: `lib/business/documents.ts` (unit-tested).
 - **Comments:** each document has a thread (`…/{docId}/comments`). Operations/Admin can tick "Ask for a new copy"; a replacement upload (or "Mark resolved") clears it. Open requests are counted on the lead (`openDocumentRequests`) for the dashboard.
 - **Deleting:** soft by default (the file stays for the audit trail). Admins can delete permanently (`?permanent=true`) for erasure requests: every version and the comment text are removed.
 - **Data layout:** file records in Firestore at `leads/{id}/documents/{docId}` (docId = category for checklist slots), with `comments` beneath and `leads/{id}/documentActivity` for uploads, views and deletions. Files in Supabase at `leads/{leadId}/{docId}/{timestamp}-{name}`. All Supabase-specific code is in `lib/storage/documents-storage.ts`.

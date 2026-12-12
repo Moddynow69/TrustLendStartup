@@ -27,7 +27,8 @@ import {
 import type { Lead, LeadDocument } from "@/types";
 
 const ROLE_LABEL: Record<string, string> = {
-  DSA: "DSA",
+  // Comments written before DSA was merged into Partner keep their old role.
+  DSA: "Partner",
   PARTNER: "Partner",
   OPERATIONS: "Operations",
   ADMIN: "Admin",

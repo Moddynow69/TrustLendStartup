@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await requireUser(req);
     if (!canCreateLead(user.role)) {
-      throw new AuthError("Only DSA and Partner accounts can create leads", 403);
+      throw new AuthError("Only Partner accounts can create leads", 403);
     }
 
     const body = createLeadSchema.parse(await req.json());

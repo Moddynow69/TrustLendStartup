@@ -87,7 +87,6 @@ export function CreateUserModal({ open, onClose }: { open: boolean; onClose: () 
           value={form.role}
           onChange={(e) => update("role", e.target.value as Role)}
           options={[
-            { value: "DSA", label: "DSA" },
             { value: "PARTNER", label: "Partner" },
             { value: "OPERATIONS", label: "Operations" },
             { value: "ADMIN", label: "Admin" },

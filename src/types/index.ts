@@ -1,4 +1,12 @@
-export type Role = "DSA" | "PARTNER" | "OPERATIONS" | "ADMIN";
+/** DSA was merged into PARTNER; see lib/business/roles.ts. */
+export type Role = "PARTNER" | "OPERATIONS" | "ADMIN";
+
+/**
+ * LEAD: a normal lead, worked by the LB team.
+ * CONFIRMATION: a Personalized case the partner manages fully themselves,
+ * including moving it through its stages.
+ */
+export type LeadKind = "LEAD" | "CONFIRMATION";
 
 export type VerificationStatus = "RED" | "YELLOW" | "GREEN" | null;
 
@@ -65,6 +73,7 @@ export interface Lead {
   productType: string;
   /** Structured product; null on leads created before loan types existed. */
   loan: LoanProduct | null;
+  kind: LeadKind;
   amount: number;
   bank: string;
   caseType: CaseType;
@@ -123,7 +132,10 @@ export interface DashboardStats {
   green: number;
   disbursed: number;
   rejected: number;
-  pendingPayouts: number;
+  /** null for Operations, who have no access to payouts. */
+  pendingPayouts: number | null;
+  /** Leads with no verification colour yet: shown to Operations instead. */
+  awaitingVerification: number | null;
   /** Leads with at least one open "new copy" document request. */
   leadsNeedingNewCopy: number;
 }

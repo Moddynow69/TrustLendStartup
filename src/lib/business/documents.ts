@@ -85,7 +85,7 @@ export const canUploadDocuments = (user: Actor, lead: LeadAccess) =>
 export const canCommentOnDocuments = canUploadDocuments;
 
 /**
- * Soft delete. Admins: any document on an open lead. DSA/Partner: their own
+ * Soft delete. Admins: any document on an open lead. Partners: their own
  * uploads until the lead is verified Green. Operations: never.
  */
 export function canDeleteDocument(
@@ -95,7 +95,7 @@ export function canDeleteDocument(
 ): boolean {
   if (!canViewLead(user, lead) || isTerminalStatus(lead.status) || !doc.file) return false;
   if (user.role === "ADMIN") return true;
-  if (user.role === "DSA" || user.role === "PARTNER") {
+  if (user.role === "PARTNER") {
     return doc.file.uploadedBy === user.id && lead.verificationStatus !== "GREEN";
   }
   return false;

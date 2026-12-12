@@ -10,6 +10,7 @@ import { CreateUserModal } from "@/components/admin/create-user-modal";
 import { ManageUserModal } from "@/components/admin/manage-user-modal";
 import { useUsers } from "@/hooks/use-users";
 import type { UserProfile } from "@/types";
+import { ROLE_LABELS } from "@/lib/business/roles";
 import { clsx } from "clsx";
 
 export default function AdminUsersPage() {
@@ -23,7 +24,7 @@ export default function AdminUsersPage() {
   const columns: Column<UserProfile>[] = [
     { header: "Name", accessor: (u) => <span className="font-medium text-ink-900">{u.name}</span> },
     { header: "Login", accessor: (u) => u.email },
-    { header: "Role", accessor: (u) => u.role },
+    { header: "Role", accessor: (u) => ROLE_LABELS[u.role] ?? u.role },
     {
       header: "Status",
       accessor: (u) => (

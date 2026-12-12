@@ -110,7 +110,6 @@ export function ManageUserModal({
             value={role}
             onChange={(e) => setRole(e.target.value as Role)}
             options={[
-              { value: "DSA", label: "DSA" },
               { value: "PARTNER", label: "Partner" },
               { value: "OPERATIONS", label: "Operations" },
               { value: "ADMIN", label: "Admin" },

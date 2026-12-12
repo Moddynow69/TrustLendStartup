@@ -5,7 +5,7 @@ import { reassignLead } from "@/lib/db/leads";
 import { handleApiError } from "@/lib/api-response";
 
 /**
- * Admin-only: hand a lead to another DSA/PARTNER. The assignee at disbursal
+ * Admin-only: hand a lead to another partner. The assignee at disbursal
  * is the one paid, so this stays with Admins. Rules live in `reassignLead`.
  */
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {

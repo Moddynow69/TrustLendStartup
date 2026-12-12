@@ -94,7 +94,7 @@ export async function createPayoutInTransaction(
   tx.set(ref, {
     leadId: input.leadId,
     createdBy: input.createdBy,
-    // DSA/PARTNER payout lists and access checks filter on this directly.
+    // Partner payout lists and access checks filter on this directly.
     payeeId: input.payeeId,
     commissionRate: input.commissionRate,
     commissionAmount,
@@ -153,8 +153,8 @@ export interface PayoutFilters {
 }
 
 /**
- * DSA/PARTNER see only payouts paid to them; ADMIN and OPERATIONS see all
- * (OPERATIONS read-only).
+ * Partners see only payouts paid to them; Admin sees all. Operations have
+ * no access to payouts (the routes refuse them before getting here).
  */
 export async function listPayouts(user: UserProfile, filters: PayoutFilters) {
   let query: FirebaseFirestore.Query = adminDb.collection(COLLECTIONS.payouts);

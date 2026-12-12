@@ -1,5 +1,5 @@
 /**
- * Seeds the two starter accounts (Admin + DSA) directly via the Firebase
+ * Seeds the two starter accounts (Admin + Partner) directly via the Firebase
  * Admin SDK — both in Firebase Auth and in the matching Firestore `users`
  * profile doc, exactly as the app's own /api/admin/users route would.
  *
@@ -84,7 +84,7 @@ const db = admin.firestore();
 // --- accounts to seed ---
 const ACCOUNTS = [
   { name: "Admin", username: "admin", password: "ADMINLOCK", role: "ADMIN" },
-  { name: "DSA", username: "dsa", password: "JustDoIt", role: "DSA" },
+  { name: "Partner", username: "dsa", password: "JustDoIt", role: "PARTNER" },
 ];
 
 async function upsertAccount({ name, username, password, role }) {

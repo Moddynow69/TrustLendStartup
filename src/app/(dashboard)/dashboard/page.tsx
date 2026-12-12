@@ -44,7 +44,16 @@ export default function DashboardPage() {
           <>
             <DashboardCard label="Total leads" value={stats.totalLeads} icon={FileText} accent="brand" />
             <DashboardCard label="Disbursed" value={stats.disbursed} icon={CheckCircle2} accent="green" />
-            <DashboardCard label="Pending payouts" value={stats.pendingPayouts} icon={Wallet} accent="yellow" />
+            {stats.pendingPayouts !== null ? (
+              <DashboardCard label="Pending payouts" value={stats.pendingPayouts} icon={Wallet} accent="yellow" />
+            ) : (
+              <DashboardCard
+                label="Awaiting verification"
+                value={stats.awaitingVerification ?? 0}
+                icon={AlertCircle}
+                accent="yellow"
+              />
+            )}
             <DashboardCard label="Rejected" value={stats.rejected} icon={XCircle} accent="red" />
           </>
         )}
