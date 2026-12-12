@@ -151,6 +151,15 @@ export const leadListQuerySchema = z.object({
   status: z.string().optional(),
   caseType: z.enum(["SECURED", "UNSECURED"]).optional(),
   search: z.string().optional(),
+  loanType: z.enum(["HL", "LAP", "PL", "BL", "OTHER"]).optional(),
+  /** Payout plan; secured leads only. */
+  plan: z.enum(["50-50", "70-30", "PERSONALIZED", "90-10"]).optional(),
+  kind: z.enum(["LEAD", "CONFIRMATION"]).optional(),
+  bank: z.string().trim().min(1).max(300).optional(),
+  /** Admin/Operations only. */
+  assignedTo: z.string().min(1).max(128).optional(),
+  /** Created within a timeframe (Lifetime = no filter). */
+  created: z.enum(["MONTH", "QUARTER", "SIX_MONTHS", "YEAR"]).optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().min(1).max(100).default(20),
 });

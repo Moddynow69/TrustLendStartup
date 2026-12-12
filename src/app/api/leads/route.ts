@@ -16,6 +16,12 @@ export async function GET(req: NextRequest) {
       status: searchParams.get("status") ?? undefined,
       caseType: searchParams.get("caseType") ?? undefined,
       search: searchParams.get("search") ?? undefined,
+      loanType: searchParams.get("loanType") ?? undefined,
+      plan: searchParams.get("plan") ?? undefined,
+      kind: searchParams.get("kind") ?? undefined,
+      bank: searchParams.get("bank") ?? undefined,
+      assignedTo: searchParams.get("assignedTo") ?? undefined,
+      created: searchParams.get("created") ?? undefined,
       cursor: searchParams.get("cursor") ?? undefined,
       limit: searchParams.get("limit") ?? undefined,
     });

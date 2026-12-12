@@ -7,24 +7,20 @@ import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { VerificationBadge } from "@/components/leads/verification-badge";
 import { LeadStatusBadge } from "@/components/leads/status-badge";
-import { LeadFilterBar } from "@/components/leads/lead-filter-bar";
+import { EMPTY_LEAD_FILTERS, LeadFilterBar, type LeadListFilters } from "@/components/leads/lead-filter-bar";
 import { AddCaseButtons } from "@/components/leads/add-case-buttons";
 import { LeadKindTag } from "@/components/leads/lead-kind-tag";
 import { useLeads } from "@/hooks/use-leads";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useAuth } from "@/hooks/use-auth";
 import type { Lead } from "@/types";
-import { STATUS_FILTER_OPTIONS } from "@/lib/business/status-flow";
 import { format } from "date-fns";
 
 
 export default function LeadsPage() {
   const { user } = useAuth();
   const router = useRouter();
-  const [search, setSearch] = useState("");
-  const [verificationStatus, setVerificationStatus] = useState("");
-  const [caseType, setCaseType] = useState("");
-  const [status, setStatus] = useState("");
+  const [filters, setFilters] = useState<LeadListFilters>(EMPTY_LEAD_FILTERS);
   // Cursor of each page after the first that we've moved to, so "Previous"
   // can step back one page. Empty = page 1.
   const [pageCursors, setPageCursors] = useState<string[]>([]);
@@ -32,12 +28,10 @@ export default function LeadsPage() {
   const resetPaging = () => setPageCursors([]);
 
   // Query once typing pauses, not on every keystroke.
-  const debouncedSearch = useDebouncedValue(search.trim(), 300);
+  const debouncedSearch = useDebouncedValue(filters.search.trim(), 300);
   const { data, isLoading, isFetching } = useLeads({
+    ...filters,
     search: debouncedSearch,
-    verificationStatus,
-    caseType,
-    status,
     cursor,
     limit: 20,
   });
@@ -68,27 +62,11 @@ export default function LeadsPage() {
       />
 
       <LeadFilterBar
-        search={search}
-        onSearchChange={(v) => {
-          setSearch(v);
+        filters={filters}
+        onChange={(next) => {
+          setFilters(next);
           resetPaging();
         }}
-        verificationStatus={verificationStatus}
-        onVerificationChange={(v) => {
-          setVerificationStatus(v);
-          resetPaging();
-        }}
-        caseType={caseType}
-        onCaseTypeChange={(v) => {
-          setCaseType(v);
-          resetPaging();
-        }}
-        status={status}
-        onStatusChange={(v) => {
-          setStatus(v);
-          resetPaging();
-        }}
-        statusOptions={STATUS_FILTER_OPTIONS}
       />
 
       <DataTable

@@ -167,8 +167,12 @@ export interface PayoutLog {
   timestamp: string;
 }
 
-/** Role-scoped counts shown on the dashboard (GET /api/dashboard). */
+/** Role-scoped counts shown on the dashboard (GET /api/dashboard?timeframe=). */
 export interface DashboardStats {
+  /** The timeframe the lead counts cover; the work queues ignore it. */
+  timeframe: "MONTH" | "QUARTER" | "SIX_MONTHS" | "YEAR" | "LIFETIME";
+  /** When the timeframe starts (ISO), or null for Lifetime. */
+  since: string | null;
   totalLeads: number;
   red: number;
   yellow: number;

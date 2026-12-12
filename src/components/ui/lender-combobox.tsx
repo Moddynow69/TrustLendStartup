@@ -12,9 +12,17 @@ interface LenderComboboxProps {
   onChange: (value: string) => void;
   error?: string;
   hint?: string;
+  placeholder?: string;
 }
 
-export function LenderCombobox({ label = "Bank / NBFC / ARC", value, onChange, error, hint }: LenderComboboxProps) {
+export function LenderCombobox({
+  label = "Bank / NBFC / ARC",
+  value,
+  onChange,
+  error,
+  hint,
+  placeholder = "Type to search…",
+}: LenderComboboxProps) {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -98,7 +106,7 @@ export function LenderCombobox({ label = "Bank / NBFC / ARC", value, onChange, e
           aria-autocomplete="list"
           autoComplete="off"
           value={open ? query : value}
-          placeholder="Type to search…"
+          placeholder={placeholder}
           onChange={(e) => {
             setQuery(e.target.value);
             setOpen(true);

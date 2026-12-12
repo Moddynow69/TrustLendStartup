@@ -7,32 +7,30 @@ import { Topbar } from "@/components/layout/topbar";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { VerificationBadge } from "@/components/leads/verification-badge";
 import { LeadStatusBadge } from "@/components/leads/status-badge";
-import { LeadFilterBar } from "@/components/leads/lead-filter-bar";
+import { EMPTY_LEAD_FILTERS, LeadFilterBar, type LeadListFilters } from "@/components/leads/lead-filter-bar";
 import { LeadKindTag } from "@/components/leads/lead-kind-tag";
 import { useLeads } from "@/hooks/use-leads";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useUsers } from "@/hooks/use-users";
 import type { Lead } from "@/types";
-import { STATUS_FILTER_OPTIONS } from "@/lib/business/status-flow";
 
 
 export default function AdminPage() {
   const router = useRouter();
-  const [search, setSearch] = useState("");
-  const [verificationStatus, setVerificationStatus] = useState("");
-  const [caseType, setCaseType] = useState("");
-  const [status, setStatus] = useState("");
+  const [filters, setFilters] = useState<LeadListFilters>(EMPTY_LEAD_FILTERS);
 
-  const debouncedSearch = useDebouncedValue(search.trim(), 300);
+  const debouncedSearch = useDebouncedValue(filters.search.trim(), 300);
   const { data, isLoading } = useLeads({
+    ...filters,
     search: debouncedSearch,
-    verificationStatus,
-    caseType,
-    status,
     limit: 50,
   });
   const { data: usersData } = useUsers();
   const nameById = new Map((usersData?.users ?? []).map((u) => [u.id, u.name]));
+  const partners = (usersData?.users ?? [])
+    .filter((u) => u.role === "PARTNER")
+    .map((u) => ({ id: u.id, name: u.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const columns: Column<Lead>[] = [
     {
@@ -55,17 +53,7 @@ export default function AdminPage() {
     <div>
       <Topbar title="Admin panel" />
 
-      <LeadFilterBar
-        search={search}
-        onSearchChange={setSearch}
-        verificationStatus={verificationStatus}
-        onVerificationChange={setVerificationStatus}
-        caseType={caseType}
-        onCaseTypeChange={setCaseType}
-        status={status}
-        onStatusChange={setStatus}
-        statusOptions={STATUS_FILTER_OPTIONS}
-      />
+      <LeadFilterBar filters={filters} onChange={setFilters} partners={partners} />
 
       <DataTable
         columns={columns}

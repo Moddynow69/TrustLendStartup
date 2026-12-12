@@ -10,6 +10,12 @@ export interface LeadFiltersInput {
   status?: string;
   caseType?: string;
   search?: string;
+  loanType?: string;
+  plan?: string;
+  kind?: string;
+  bank?: string;
+  assignedTo?: string;
+  created?: string;
   cursor?: string;
   limit?: number;
 }

@@ -4,7 +4,7 @@ import { Filter } from "firebase-admin/firestore";
 import { canUpdateCaseStatus, canViewAllLeads, type Actor } from "@/lib/business/permissions";
 import { normalizeRole } from "@/lib/business/roles";
 import { AuthError } from "@/lib/auth/session";
-import type { FiVisit, Lead, LeadKind, LeadLog, LeadStatus, LoanProduct, UserProfile, VerificationStatus, CaseType, PayoutPlan } from "@/types";
+import type { FiVisit, Lead, LeadKind, LeadLog, LoanType, LeadStatus, LoanProduct, UserProfile, VerificationStatus, CaseType, PayoutPlan } from "@/types";
 import { NotFoundError, BadRequestError } from "@/lib/api-response";
 import {
   currentStage,
@@ -18,6 +18,7 @@ import {
   STATUS_LABELS,
 } from "@/lib/business/status-flow";
 import { occurredAtProblem } from "@/lib/business/stage-dates";
+import { timeframeStart, type Timeframe } from "@/lib/business/timeframes";
 import { allowedVerificationColors, verificationRejectsLead } from "@/lib/business/verification";
 import { createPayoutInTransaction, payoutCalculationInTransaction } from "@/lib/db/payouts";
 
@@ -111,6 +112,12 @@ export interface LeadFilters {
   status?: string;
   caseType?: CaseType;
   search?: string;
+  loanType?: LoanType;
+  plan?: PayoutPlan;
+  kind?: LeadKind;
+  bank?: string;
+  assignedTo?: string;
+  created?: Timeframe;
   cursor?: string;
   limit: number;
 }
@@ -134,8 +141,37 @@ export async function listLeads(user: UserProfile, filters: LeadFilters) {
   if (filters.status) {
     query = query.where("status", "==", filters.status);
   }
-  if (filters.caseType) {
-    query = query.where("caseType", "==", filters.caseType);
+  // Plans only apply to secured leads (older unsecured leads still carry one).
+  let caseType = filters.caseType;
+  if (filters.plan) {
+    if (caseType === "UNSECURED") return { items: [], nextCursor: null };
+    caseType = "SECURED";
+    query = query.where("selectedPlan", "==", filters.plan);
+  }
+  if (caseType) {
+    query = query.where("caseType", "==", caseType);
+  }
+  if (filters.loanType) {
+    // Leads from before structured loan types have no loan.type, so they don't match.
+    query = query.where("loan.type", "==", filters.loanType);
+  }
+  if (filters.kind) {
+    query = query.where("kind", "==", filters.kind);
+  }
+  if (filters.bank) {
+    query = query.where("bank", "==", filters.bank);
+  }
+  // Partners already only see their own leads; the assignee filter is for Admin/Operations.
+  if (filters.assignedTo && canViewAllLeads(user.role)) {
+    query = query.where("assignedTo", "==", filters.assignedTo);
+  }
+  const createdSince = filters.created ? timeframeStart(filters.created) : null;
+  // A name search orders by customerName, and Firestore would need an index
+  // per filter combination to also range over createdAt; so with a search,
+  // the date is checked here instead (see below).
+  const filterDateInMemory = !!createdSince && !!filters.search;
+  if (createdSince && !filterDateInMemory) {
+    query = query.where("createdAt", ">=", createdSince);
   }
   if (filters.search) {
     query = query
@@ -149,6 +185,25 @@ export async function listLeads(user: UserProfile, filters: LeadFilters) {
   if (filters.cursor) {
     const cursorSnap = await adminDb.collection(COLLECTIONS.leads).doc(filters.cursor).get();
     if (cursorSnap.exists) query = query.startAfter(cursorSnap);
+  }
+
+  if (filterDateInMemory) {
+    // Name matches are few, so read a larger batch and keep those created in
+    // the timeframe. The cursor is the last lead returned (or read, if none
+    // matched), so the next page carries on from there in name order.
+    const batch = filters.limit * 5;
+    const snap = await query.limit(batch).get();
+    const matching = snap.docs.filter((d) => {
+      const created = d.get("createdAt")?.toDate?.() as Date | undefined;
+      return !!created && created >= createdSince!;
+    });
+    const pageDocs = matching.slice(0, filters.limit);
+    const more = matching.length > filters.limit || snap.docs.length === batch;
+    const last = pageDocs[pageDocs.length - 1] ?? snap.docs[snap.docs.length - 1];
+    return {
+      items: pageDocs.map((d) => serializeLead(d.id, d.data())),
+      nextCursor: more && last ? last.id : null,
+    };
   }
 
   // Fetch one extra row: if it exists there's a next page, so the last page
