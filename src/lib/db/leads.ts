@@ -2,7 +2,7 @@ import "server-only";
 import { adminDb, COLLECTIONS, FieldValue } from "@/lib/firebase/admin";
 import { Filter } from "firebase-admin/firestore";
 import { canViewAllLeads } from "@/lib/business/permissions";
-import type { Lead, LeadLog, LeadStatus, UserProfile, VerificationStatus, CaseType, PayoutPlan } from "@/types";
+import type { Lead, LeadLog, LeadStatus, LoanProduct, UserProfile, VerificationStatus, CaseType, PayoutPlan } from "@/types";
 import { NotFoundError, BadRequestError } from "@/lib/api-response";
 import { getInitialStatus, isTerminalStatus, isValidTransition, STATUS_LABELS } from "@/lib/business/status-flow";
 import { allowedVerificationColors, verificationRejectsLead } from "@/lib/business/verification";
@@ -13,6 +13,7 @@ function serializeLead(id: string, data: FirebaseFirestore.DocumentData): Lead {
     id,
     customerName: data.customerName,
     productType: data.productType,
+    loan: data.loan ?? null,
     amount: data.amount,
     bank: data.bank,
     caseType: data.caseType,
@@ -32,6 +33,7 @@ function serializeLead(id: string, data: FirebaseFirestore.DocumentData): Lead {
 export async function createLead(input: {
   customerName: string;
   productType: string;
+  loan: LoanProduct;
   amount: number;
   bank: string;
   caseType: CaseType;

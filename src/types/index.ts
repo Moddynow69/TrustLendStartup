@@ -4,6 +4,21 @@ export type VerificationStatus = "RED" | "YELLOW" | "GREEN" | null;
 
 export type CaseType = "SECURED" | "UNSECURED";
 
+export type LoanType = "HL" | "LAP" | "PL" | "BL" | "OTHER";
+
+export type PropertyType = "RESIDENTIAL" | "COMMERCIAL";
+
+/** A lead's loan product, from the catalog in lib/business/loan-products.ts. */
+export interface LoanProduct {
+  type: LoanType;
+  /** HL and LAP only. */
+  property: PropertyType | null;
+  /** Product code within the type, e.g. "P_PLUS_C" or "LAPOD"; null for OTHER. */
+  variant: string | null;
+  /** OTHER only: what the loan is. */
+  otherDescription: string | null;
+}
+
 export type SecuredStatus =
   | "BANK_SUBMITTED"
   | "TECHNICAL"
@@ -46,7 +61,10 @@ export interface UserProfile {
 export interface Lead {
   id: string;
   customerName: string;
+  /** Display label: generated from `loan`, or free text on older leads. */
   productType: string;
+  /** Structured product; null on leads created before loan types existed. */
+  loan: LoanProduct | null;
   amount: number;
   bank: string;
   caseType: CaseType;

@@ -80,6 +80,8 @@ Every subsequent API request is authenticated by verifying that session cookie s
 
 ## Business rules enforced server-side
 
+- **Loan products** come from one catalog (`lib/business/loan-products.ts`): HL and LAP (always secured, split into residential/commercial), PL and BL (always unsecured), and "Other" (described in free text, with secured/unsecured chosen). The server rejects combinations that aren't in the catalog, sets the case type from the loan type, and generates the list label (`productType`), e.g. "HL · Residential · P+C". Leads created before this keep their free-text product and have no `loan`.
+
 - A lead cannot enter the Secured/Unsecured stage flow until `verificationStatus` is `GREEN` (`lib/business/status-flow.ts` + the `/status` route).
 - Stage transitions are validated against a strict ordered array per `caseType` — skipping or reversing a stage is rejected with a 400. `REJECTED` is reachable from any non-terminal stage and always requires `rejectionReason`.
 - A payout is only ever created when a lead's status becomes `DISBURSED`, in the same Firestore transaction as the status change. The admin must enter the lender's commission (% of the loan amount) to disburse; the lead's plan splits that commission, and the payout records the DSA/PARTNER's share (`calculatePayout` in `lib/business/payout-plans.ts`):

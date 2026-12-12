@@ -1,19 +1,58 @@
 import { z } from "zod";
 import { isRegisteredLender } from "@/lib/lenders";
+import { validateLoanProduct } from "@/lib/business/loan-products";
 
-export const createLeadSchema = z.object({
+/** A loan product from the catalog (lib/business/loan-products.ts). */
+export const loanProductSchema = z.object({
+  type: z.enum(["HL", "LAP", "PL", "BL", "OTHER"], { required_error: "Choose a loan type" }),
+  property: z.enum(["RESIDENTIAL", "COMMERCIAL"]).nullish().transform((v) => v ?? null),
+  variant: z.string().max(40).nullish().transform((v) => v ?? null),
+  otherDescription: z
+    .string()
+    .trim()
+    .max(100)
+    .nullish()
+    .transform((v) => (v ? v : null)),
+});
+
+/** Adds the catalog check (and Other's case type) to a schema with `loan` and optional `caseType`. */
+function refineLoan(data: { loan: z.infer<typeof loanProductSchema>; caseType?: "SECURED" | "UNSECURED" }, ctx: z.RefinementCtx) {
+  const problem = validateLoanProduct(data.loan, data.caseType ?? null);
+  if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem, path: ["loan"] });
+}
+
+export const createLeadSchema = z
+  .object({
   customerName: z.string().min(2, "Customer name is required"),
-  productType: z.string().min(2, "Product type is required"),
+  loan: loanProductSchema,
   amount: z.number().positive("Amount must be greater than zero"),
   bank: z
     .string()
     .min(2, "Bank is required")
     .refine(isRegisteredLender, "Select a bank, NBFC or ARC from the list"),
-  caseType: z.enum(["SECURED", "UNSECURED"]),
+  /** Only used for "Other" loans; HL/LAP/PL/BL set the case type themselves. */
+  caseType: z.enum(["SECURED", "UNSECURED"]).optional(),
   selectedPlan: z.enum(["50-50", "70-30", "90-10", "PERSONALIZED"], {
     required_error: "Select a payout rate plan",
   }),
-});
+  })
+  .superRefine(refineLoan);
+
+/** Admin correction of lead data; the loan's case type rule is checked in the route. */
+export const adminLeadUpdateSchema = z
+  .object({
+    bank: z
+      .string()
+      .min(2)
+      .refine(isRegisteredLender, "Select a bank, NBFC or ARC from the list")
+      .optional(),
+    loan: loanProductSchema.optional(),
+    caseType: z.enum(["SECURED", "UNSECURED"]).optional(),
+    note: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.loan) refineLoan({ loan: data.loan, caseType: data.caseType }, ctx);
+  });
 
 export const verificationStatusSchema = z.object({
   verificationStatus: z.enum(["RED", "YELLOW", "GREEN"]),

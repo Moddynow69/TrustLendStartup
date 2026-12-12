@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import type { Lead, LeadLog, PaginatedResult } from "@/types";
+import type { Lead, LeadLog, LoanProduct, PaginatedResult } from "@/types";
 import { DASHBOARD_STATS_KEY } from "@/hooks/use-dashboard";
 
 export interface LeadFiltersInput {
@@ -58,10 +58,11 @@ export function useCreateLead() {
   return useMutation({
     mutationFn: (input: {
       customerName: string;
-      productType: string;
+      loan: LoanProduct;
       amount: number;
       bank: string;
-      caseType: "SECURED" | "UNSECURED";
+      /** Only for "Other" loans; the server sets it for HL/LAP/PL/BL. */
+      caseType?: "SECURED" | "UNSECURED";
       selectedPlan: "50-50" | "70-30" | "90-10" | "PERSONALIZED";
     }) => api.post<{ lead: Lead }>("/api/leads", input),
     onSuccess: () => {

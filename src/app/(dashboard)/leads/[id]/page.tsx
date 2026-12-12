@@ -18,6 +18,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { canReassignLead, canSetVerificationStatus, canUpdateCaseStatus } from "@/lib/business/permissions";
 import { isTerminalStatus } from "@/lib/business/status-flow";
 import { PAYOUT_PLANS, PERSONALIZED_PLAN } from "@/lib/business/payout-plans";
+import { fullLoanLabel } from "@/lib/business/loan-products";
 import { allowedVerificationColors } from "@/lib/business/verification";
 
 export default function LeadDetailPage() {
@@ -75,7 +76,7 @@ export default function LeadDetailPage() {
               Lead details
             </h3>
             <dl className="space-y-3 text-sm">
-              <Row label="Product" value={lead.productType} />
+              <Row label="Product" value={lead.loan ? fullLoanLabel(lead.loan) : lead.productType} />
               <Row label="Bank" value={lead.bank} />
               <Row label="Amount" value={`₹${lead.amount.toLocaleString("en-IN")}`} />
               <Row label="Case type" value={lead.caseType} />
