@@ -13,11 +13,14 @@ import { VerificationModal } from "@/components/leads/verification-modal";
 import { StatusUpdateModal } from "@/components/leads/status-update-modal";
 import { FiVisitModal } from "@/components/leads/fi-visit-modal";
 import { SectionRemarks } from "@/components/leads/section-remarks";
+import { SetBankModal } from "@/components/leads/set-bank-modal";
+import { AdminCodeUsed } from "@/components/leads/admin-code-used";
+import { LeadKindTag } from "@/components/leads/lead-kind-tag";
 import { ReassignLeadModal } from "@/components/leads/reassign-lead-modal";
 import { DocumentsCard } from "@/components/documents/documents-card";
 import { useLead, useLeadRemarks, useLeadTimeline } from "@/hooks/use-leads";
 import { useAuth } from "@/hooks/use-auth";
-import { canReassignLead, canSetVerificationStatus, canUpdateCaseStatus } from "@/lib/business/permissions";
+import { canReassignLead, canSetVerificationStatus, canUpdateCaseStatus, canViewAllLeads } from "@/lib/business/permissions";
 import { currentStage, isTerminalStatus } from "@/lib/business/status-flow";
 import { payoutTermsLabel } from "@/lib/business/payout-plans";
 import { fullLoanLabel } from "@/lib/business/loan-products";
@@ -33,6 +36,7 @@ export default function LeadDetailPage() {
   const [statusOpen, setStatusOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [fiVisit, setFiVisit] = useState<FiVisit | null>(null);
+  const [bankOpen, setBankOpen] = useState(false);
   // Remarks are Admin-only: other roles never request them.
   const isAdmin = user?.role === "ADMIN";
   const { data: remarksData } = useLeadRemarks(id, isAdmin);
@@ -54,13 +58,25 @@ export default function LeadDetailPage() {
   const canVerify =
     user && canSetVerificationStatus(user.role) && allowedVerificationColors(lead.status).length > 0;
   const canProgress = user && canUpdateCaseStatus(user, lead) && lead.verificationStatus === "GREEN";
+  // Admin and Operations (the LB team) choose the lender while the lead is open.
+  const canSetBank = !!user && canViewAllLeads(user.role) && !isTerminalStatus(lead.status);
 
   return (
     <div>
       <Topbar
-        title={lead.customerName}
+        title={
+          <>
+            {lead.customerName}
+            <LeadKindTag kind={lead.kind} />
+          </>
+        }
         actions={
           <>
+            {canSetBank && (
+              <Button variant="secondary" onClick={() => setBankOpen(true)}>
+                {lead.bank ? "Change bank" : "Set bank"}
+              </Button>
+            )}
             {canVerify && (
               <Button variant="secondary" onClick={() => setVerifyOpen(true)}>
                 Set verification
@@ -84,7 +100,10 @@ export default function LeadDetailPage() {
             </h3>
             <dl className="space-y-3 text-sm">
               <Row label="Product" value={lead.loan ? fullLoanLabel(lead.loan) : lead.productType} />
-              <Row label="Bank" value={lead.bank} />
+              <Row
+                label="Bank"
+                value={lead.bank ?? <span className="font-normal text-ink-400">Not chosen yet (LB team)</span>}
+              />
               <Row label="Amount" value={`₹${lead.amount.toLocaleString("en-IN")}`} />
               <Row
                 label="Sanctioned amount"
@@ -101,6 +120,7 @@ export default function LeadDetailPage() {
               />
               <Row label="Created" value={format(new Date(lead.createdAt), "d MMM yyyy, h:mm a")} />
             </dl>
+            {isAdmin && <AdminCodeUsed leadId={lead.id} />}
 
             {lead.status === "REJECTED" && lead.rejectionReason && (
               <div className="mt-4 rounded-lg bg-red-50 px-3 py-2.5 text-sm text-status-red">
@@ -139,6 +159,7 @@ export default function LeadDetailPage() {
         <VerificationModal
           leadId={lead.id}
           leadStatus={lead.status}
+          hasBank={!!lead.bank}
           open={verifyOpen}
           onClose={() => setVerifyOpen(false)}
         />
@@ -154,6 +175,7 @@ export default function LeadDetailPage() {
       {canProgress && (
         <StatusUpdateModal lead={lead} open={statusOpen} onClose={() => setStatusOpen(false)} />
       )}
+      {canSetBank && <SetBankModal lead={lead} open={bankOpen} onClose={() => setBankOpen(false)} />}
       {canProgress && <FiVisitModal lead={lead} visit={fiVisit} onClose={() => setFiVisit(null)} />}
     </div>
   );

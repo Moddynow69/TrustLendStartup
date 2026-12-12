@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import type { FiVisit, Lead, LeadLog, LeadRemark, LoanProduct, PaginatedResult } from "@/types";
+import type { FiVisit, Lead, LeadAdminInfo, LeadKind, LeadLog, LeadRemark, LoanProduct, PaginatedResult } from "@/types";
 import { DASHBOARD_STATS_KEY } from "@/hooks/use-dashboard";
 
 export interface LeadFiltersInput {
@@ -57,14 +57,16 @@ export function useCreateLead() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: {
+      kind: LeadKind;
       customerName: string;
       loan: LoanProduct;
       amount: number;
-      bank: string;
+      /** Optional on a normal lead; required on a confirmation. */
+      bank?: string;
       /** Only for "Other" loans; the server sets it for HL/LAP/PL/BL. */
       caseType?: "SECURED" | "UNSECURED";
-      /** Secured leads only. */
-      selectedPlan?: "50-50" | "70-30" | "PERSONALIZED";
+      /** Normal secured leads only; confirmations are Personalized. */
+      selectedPlan?: "50-50" | "70-30";
     }) => api.post<{ lead: Lead }>("/api/leads", input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["leads"] });
@@ -109,6 +111,37 @@ export function useUpdateLeadStatus(leadId: string) {
       qc.invalidateQueries({ queryKey: ["payouts"] });
       qc.invalidateQueries({ queryKey: DASHBOARD_STATS_KEY });
     },
+  });
+}
+
+/** Admin/Operations: choose or change the lead's bank / NBFC / ARC. */
+export function useSetLeadBank(leadId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (bank: string) => api.patch<{ lead: Lead }>(`/api/leads/${leadId}/bank`, { bank }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["lead", leadId] });
+      qc.invalidateQueries({ queryKey: ["lead-timeline", leadId] });
+      qc.invalidateQueries({ queryKey: ["leads"] });
+    },
+  });
+}
+
+/** Admin-only lead information (the code used). */
+export function useLeadAdminInfo(leadId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["lead-admin-info", leadId],
+    queryFn: () => api.get<{ info: LeadAdminInfo }>(`/api/leads/${leadId}/admin-info`),
+    enabled: !!leadId && enabled,
+  });
+}
+
+export function useSetLeadAdminInfo(leadId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { codeUsed: string | null }) =>
+      api.put<{ info: LeadAdminInfo }>(`/api/leads/${leadId}/admin-info`, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["lead-admin-info", leadId] }),
   });
 }
 

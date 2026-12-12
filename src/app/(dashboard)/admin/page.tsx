@@ -8,6 +8,7 @@ import { DataTable, type Column } from "@/components/ui/data-table";
 import { VerificationBadge } from "@/components/leads/verification-badge";
 import { LeadStatusBadge } from "@/components/leads/status-badge";
 import { LeadFilterBar } from "@/components/leads/lead-filter-bar";
+import { LeadKindTag } from "@/components/leads/lead-kind-tag";
 import { useLeads } from "@/hooks/use-leads";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useUsers } from "@/hooks/use-users";
@@ -34,7 +35,14 @@ export default function AdminPage() {
   const nameById = new Map((usersData?.users ?? []).map((u) => [u.id, u.name]));
 
   const columns: Column<Lead>[] = [
-    { header: "Customer", accessor: (l) => <span className="font-medium text-ink-900">{l.customerName}</span> },
+    {
+      header: "Customer",
+      accessor: (l) => (
+        <span className="font-medium text-ink-900">
+          {l.customerName} <LeadKindTag kind={l.kind} />
+        </span>
+      ),
+    },
     { header: "Case type", accessor: (l) => l.caseType },
     { header: "Verification", accessor: (l) => <VerificationBadge status={l.verificationStatus} /> },
     { header: "Status", accessor: (l) => <LeadStatusBadge status={l.status} /> },

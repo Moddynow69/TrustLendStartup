@@ -91,7 +91,8 @@ export interface Lead {
   loan: LoanProduct | null;
   kind: LeadKind;
   amount: number;
-  bank: string;
+  /** null on a normal lead until the LB team chooses the bank. */
+  bank: string | null;
   caseType: CaseType;
   verificationStatus: VerificationStatus;
   status: LeadStatus;
@@ -272,4 +273,11 @@ export interface PayoutSummary {
   paidAmount: number;
   /** ₹ total of approved payouts not yet paid. */
   awaitingAmount: number;
+}
+
+/** Admin-only information about a lead (GET/PUT /api/leads/[id]/admin-info). */
+export interface LeadAdminInfo {
+  /** The code used for the case, for information only. */
+  codeUsed: string | null;
+  updatedAt: string | null;
 }

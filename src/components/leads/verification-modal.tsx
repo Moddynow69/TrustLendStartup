@@ -20,11 +20,14 @@ const OPTIONS = [
 export function VerificationModal({
   leadId,
   leadStatus,
+  hasBank,
   open,
   onClose,
 }: {
   leadId: string;
   leadStatus: LeadStatus;
+  /** Green moves the lead to Bank Submission, so it needs a bank first. */
+  hasBank: boolean;
   open: boolean;
   onClose: () => void;
 }) {
@@ -45,9 +48,10 @@ export function VerificationModal({
   // RED on a lead already in the lender stages rejects it, so a reason is required.
   const rejects = selected != null && verificationRejectsLead(leadStatus, selected);
   const missingReason = rejects && !note.trim();
+  const greenNeedsBank = selected === "GREEN" && leadStatus === "LEAD_SUBMITTED" && !hasBank;
 
   async function handleSubmit() {
-    if (!selected || missingReason) return;
+    if (!selected || missingReason || greenNeedsBank) return;
     try {
       await mutation.mutateAsync({ verificationStatus: selected, note: note.trim() || undefined });
       toast.success(rejects ? "Lead rejected" : "Verification status updated");
@@ -78,6 +82,13 @@ export function VerificationModal({
           </button>
         ))}
 
+        {greenNeedsBank && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            Green moves this lead to Bank Submission, but no bank, NBFC or ARC has been chosen yet. Use
+            &ldquo;Set bank&rdquo; on the lead first.
+          </p>
+        )}
+
         {rejects && (
           <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-status-red">
             This lead is at {STATUS_LABELS[leadStatus] ?? leadStatus}. Setting it to Red rejects it, and a
@@ -102,7 +113,7 @@ export function VerificationModal({
           variant={rejects ? "danger" : "primary"}
           onClick={handleSubmit}
           loading={mutation.isPending}
-          disabled={!selected || missingReason}
+          disabled={!selected || missingReason || greenNeedsBank}
         >
           {rejects ? "Reject lead" : "Save"}
         </Button>
