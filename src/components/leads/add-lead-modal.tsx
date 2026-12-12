@@ -3,9 +3,15 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { Modal } from "@/components/ui/modal";
-import { Input, Select } from "@/components/ui/form";
+import { Input } from "@/components/ui/form";
 import { LenderCombobox } from "@/components/ui/lender-combobox";
 import { PayoutPlanSelect } from "@/components/leads/payout-plan-select";
+import {
+  EMPTY_LOAN_FORM,
+  LoanProductFields,
+  loanFromForm,
+  type LoanFormValue,
+} from "@/components/leads/loan-product-fields";
 import { Button } from "@/components/ui/button";
 import { useCreateLead } from "@/hooks/use-leads";
 import { useAuth } from "@/hooks/use-auth";
@@ -18,11 +24,10 @@ export function AddLeadModal({ open, onClose }: { open: boolean; onClose: () => 
 
   const [form, setForm] = useState({
     customerName: "",
-    productType: "",
     amount: "",
     bank: "",
-    caseType: "SECURED",
   });
+  const [loanForm, setLoanForm] = useState<LoanFormValue>(EMPTY_LOAN_FORM);
   const [selectedPlan, setSelectedPlan] = useState<PayoutPlan | "">("");
   const [error, setError] = useState<string | null>(null);
 
@@ -36,8 +41,13 @@ export function AddLeadModal({ open, onClose }: { open: boolean; onClose: () => 
     setError(null);
     
     const amount = Number(form.amount);
-    if (!form.customerName || !form.productType || !form.bank || !amount) {
+    if (!form.customerName || !form.bank || !amount) {
       setError("Please fill in all fields with a valid amount.");
+      return;
+    }
+    const loan = loanFromForm(loanForm);
+    if (!loan.ok) {
+      setError(loan.error);
       return;
     }
     if (!selectedPlan) {
@@ -48,14 +58,15 @@ export function AddLeadModal({ open, onClose }: { open: boolean; onClose: () => 
     try {
       await createLead.mutateAsync({
         customerName: form.customerName,
-        productType: form.productType,
+        loan: loan.loan,
+        caseType: loan.caseType,
         amount,
         bank: form.bank,
-        caseType: form.caseType as "SECURED" | "UNSECURED",
         selectedPlan,
       });
       toast.success("Lead created");
-      setForm({ customerName: "", productType: "", amount: "", bank: "", caseType: "SECURED" });
+      setForm({ customerName: "", amount: "", bank: "" });
+      setLoanForm(EMPTY_LOAN_FORM);
       setSelectedPlan("");
       onClose();
     } catch (err) {
@@ -71,12 +82,7 @@ export function AddLeadModal({ open, onClose }: { open: boolean; onClose: () => 
           value={form.customerName}
           onChange={(e) => update("customerName", e.target.value)}
         />
-        <Input
-          label="Product type"
-          placeholder="e.g. Home Loan, Business Loan"
-          value={form.productType}
-          onChange={(e) => update("productType", e.target.value)}
-        />
+        <LoanProductFields value={loanForm} onChange={setLoanForm} />
         <Input
           label="Loan amount (₹)"
           type="number"
@@ -85,15 +91,6 @@ export function AddLeadModal({ open, onClose }: { open: boolean; onClose: () => 
           onChange={(e) => update("amount", e.target.value)}
         />
         <LenderCombobox value={form.bank} onChange={(v) => update("bank", v)} />
-        <Select
-          label="Case type"
-          value={form.caseType}
-          onChange={(e) => update("caseType", e.target.value)}
-          options={[
-            { value: "SECURED", label: "Secured" },
-            { value: "UNSECURED", label: "Unsecured" },
-          ]}
-        />
         <PayoutPlanSelect
           value={selectedPlan}
           onChange={setSelectedPlan}

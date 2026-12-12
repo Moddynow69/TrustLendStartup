@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser, AuthError } from "@/lib/auth/session";
 import { createLeadSchema, leadListQuerySchema } from "@/lib/validations/leads";
+import { caseTypeFor, shortLoanLabel } from "@/lib/business/loan-products";
 import { canCreateLead } from "@/lib/business/permissions";
 import { createLead, listLeads } from "@/lib/db/leads";
 import { handleApiError, BadRequestError } from "@/lib/api-response";
@@ -40,7 +41,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const lead = await createLead({ ...body, createdBy: user.id });
+    // The loan type sets the case type (only "Other" uses the chosen one),
+    // and the list label is generated, so they can't disagree.
+    const { caseType: chosenCaseType, ...rest } = body;
+    const lead = await createLead({
+      ...rest,
+      caseType: caseTypeFor(body.loan, chosenCaseType),
+      productType: shortLoanLabel(body.loan),
+      createdBy: user.id,
+    });
     return NextResponse.json({ lead }, { status: 201 });
   } catch (err) {
     return handleApiError(err);
